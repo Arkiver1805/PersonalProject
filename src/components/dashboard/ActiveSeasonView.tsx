@@ -1,0 +1,2622 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { ConfirmModal } from "../ui/ConfirmModal";
+import {
+  Flame,
+  ArrowRight,
+  Trophy,
+  Shield,
+  Play,
+  Save,
+  Trash2,
+  Check,
+  Sliders,
+  Users,
+  Sparkles,
+  Shuffle,
+  MessageSquare,
+  Heart,
+  RotateCcw,
+} from "lucide-react";
+import type { SimulationSetup } from "./SimulationsView";
+import type { CharacterRecord } from "./CharactersView";
+
+const SAVED_SIM_KEY = "simvivor_saved_simulation";
+
+interface ActiveSeasonViewProps {
+  setup: SimulationSetup | null;
+  onStartNew: () => void;
+  onDeleteSimulation?: () => void;
+}
+
+export default function ActiveSeasonView({
+  setup,
+  onStartNew,
+  onDeleteSimulation,
+}: ActiveSeasonViewProps) {
+  const [round, setRound] = useState(1);
+  const [tribes, setTribes] = useState(() =>
+    setup ? setup.tribes.map((t) => ({ ...t, members: [...t.members] })) : []
+  );
+  const [isMerged, setIsMerged] = useState(false);
+  const [eliminated, setEliminated] = useState<
+    { char: CharacterRecord; day: number; tribeName: string }[]
+  >([]);
+  const [logs, setLogs] = useState<string[]>([]);
+  const [winner, setWinner] = useState<CharacterRecord | null>(null);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Per-round Director Tools state
+  const [showDirectorTools, setShowDirectorTools] = useState(false);
+  const [directorTab, setDirectorTab] = useState<
+    "stats" | "alliances" | "relationships" | "advantages" | "swap"
+  >("stats");
+  const [alliances, setAlliances] = useState<
+    { id: string; name: string; members: string[] }[]
+  >([]);
+  const [newAllianceName, setNewAllianceName] = useState("");
+  const [relationships, setRelationships] = useState<Record<string, string>>({});
+  const [relPlayerA, setRelPlayerA] = useState<string>("");
+  const [relPlayerB, setRelPlayerB] = useState<string>("");
+  const [relType, setRelType] = useState<string>("Close Ally");
+  const [relDirection, setRelDirection] = useState<"mutual" | "one-sided">(
+    "mutual"
+  );
+  const [advantages, setAdvantages] = useState<Record<string, string[]>>({});
+  const [resumeScores, setResumeScores] = useState<Record<string, number>>({});
+  const [seasonName, setSeasonName] = useState(
+    setup?.seasonName || "Untitled Season"
+  );
+  const [confirmRestart, setConfirmRestart] = useState(false);
+
+  function handleRestartSeason() {
+    if (!setup) return;
+    setTribes(setup.tribes);
+    setRound(1);
+    setIsMerged(setup.tribes.length === 1);
+    setEliminated([]);
+    setVotingHistory([]);
+    setResumeScores({});
+    setWinner(null);
+    setPhase("camp");
+    setTribalContext(null);
+    setVoteReveal(null);
+    setRoundSnapshot(null);
+    setLogs([
+      ` Season restarted: ${setup.seasonName} begins anew with the original tribes!`,
+    ]);
+    setConfirmRestart(false);
+  }
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
+  const [selectedAdvantage, setSelectedAdvantage] = useState<string>(
+    "Hidden Immunity Idol"
+  );
+
+  // Tribal Council Focus & Discussion state
+  const [phase, setPhase] = useState<"camp" | "tribal" | "reading" | "ftc">("camp");
+  const [voteReveal, setVoteReveal] = useState<{
+    votes: string[];
+    revealedCount: number;
+    booted: CharacterRecord;
+    targetTribeId: number;
+    targetTribeName: string;
+    day: number;
+    idolCanceledTarget: CharacterRecord | null;
+    voterMap: Record<string, string>;
+    nextTribes: typeof tribes;
+    isFtc?: boolean;
+  } | null>(null);
+  const [directedVotes, setDirectedVotes] = useState<Record<string, string>>({});
+  const [juryVotes, setJuryVotes] = useState<Record<string, string>>({});
+  const [ftcPlacements, setFtcPlacements] = useState<
+    Record<string, { rank: 1 | 2 | 3; votes: number }>
+  >({});
+  const [lastRoundVotes, setLastRoundVotes] = useState<Record<string, string>>({});
+  const [speakingCharId, setSpeakingCharId] = useState<string | null>(null);
+  const [customQuote, setCustomQuote] = useState("");
+  const [draggedPlayer, setDraggedPlayer] = useState<{
+    playerId: string;
+    fromTribeId: number;
+  } | null>(null);
+  const [roundSnapshot, setRoundSnapshot] = useState<{
+    round: number;
+    tribes: typeof tribes;
+    isMerged: boolean;
+    eliminated: typeof eliminated;
+    logs: string[];
+    winner: CharacterRecord | null;
+    lastRoundVotes: Record<string, string>;
+    votingHistory: typeof votingHistory;
+  } | null>(null);
+  const [votingHistory, setVotingHistory] = useState<
+    {
+      round: number;
+      day: number;
+      tribeName: string;
+      tribeColor: string;
+      eliminatedName: string;
+      eliminatedId: string;
+      voteSummary: string;
+      votesByVoter: Record<string, string>;
+    }[]
+  >([]);
+
+  const handleDropOnTribe = (targetTribeId: number) => {
+    if (!draggedPlayer || isMerged) return;
+    const { playerId, fromTribeId } = draggedPlayer;
+    setDraggedPlayer(null);
+    if (fromTribeId === targetTribeId) return;
+
+    const fromTribe = tribes.find((t) => t.id === fromTribeId);
+    const toTribe = tribes.find((t) => t.id === targetTribeId);
+    const player = fromTribe?.members.find((m) => m.id === playerId);
+    if (!fromTribe || !toTribe || !player) return;
+
+    setTribes((prev) =>
+      prev.map((t) => {
+        if (t.id === fromTribeId) {
+          return { ...t, members: t.members.filter((m) => m.id !== playerId) };
+        }
+        if (t.id === targetTribeId) {
+          return { ...t, members: [...t.members, player] };
+        }
+        return t;
+      })
+    );
+    setLogs((prev) => [
+      `🔀 Day ${round * 3} — ${player.name} swapped from ${fromTribe.name} to ${toTribe.name}.`,
+      ...prev,
+    ]);
+  };
+  const [tribalContext, setTribalContext] = useState<{
+    targetTribeId: number;
+    immuneId: string | null;
+    roundLogs: string[];
+    discussions: { speaker: string; text: string; tone: string }[];
+    mergedNow: boolean;
+    nextTribes: typeof tribes;
+  } | null>(null);
+
+  // Per-round controls
+  const [roundChallenge, setRoundChallenge] = useState(
+    setup?.challengeStyle || "Balanced"
+  );
+  const [immunityOverride, setImmunityOverride] = useState("auto");
+  const [idolPlayerId, setIdolPlayerId] = useState("auto");
+
+  // Restore saved simulation state if it matches the active setup
+  useEffect(() => {
+    if (!setup) return;
+    try {
+      const raw = localStorage.getItem(SAVED_SIM_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved && saved.setup?.seasonName === setup.seasonName) {
+        if (typeof saved.round === "number") setRound(saved.round);
+        if (Array.isArray(saved.tribes)) setTribes(saved.tribes);
+        if (typeof saved.isMerged === "boolean") setIsMerged(saved.isMerged);
+        if (Array.isArray(saved.eliminated)) setEliminated(saved.eliminated);
+        if (Array.isArray(saved.logs)) setLogs(saved.logs);
+        if (saved.winner !== undefined) setWinner(saved.winner);
+        if (saved.roundChallenge) setRoundChallenge(saved.roundChallenge);
+        if (Array.isArray(saved.alliances)) setAlliances(saved.alliances);
+        if (saved.relationships && typeof saved.relationships === "object")
+          setRelationships(saved.relationships);
+        if (saved.advantages && typeof saved.advantages === "object")
+          setAdvantages(saved.advantages);
+        if (saved.resumeScores && typeof saved.resumeScores === "object")
+          setResumeScores(saved.resumeScores);
+        if (typeof saved.seasonName === "string" && saved.seasonName.trim())
+          setSeasonName(saved.seasonName);
+        if (Array.isArray(saved.votingHistory))
+          setVotingHistory(saved.votingHistory);
+      }
+    } catch {
+      // Ignore malformed saved state
+    }
+  }, [setup]);
+
+  const handleSaveSimulation = () => {
+    if (!setup) return;
+    try {
+      localStorage.setItem(
+        SAVED_SIM_KEY,
+        JSON.stringify({
+          setup,
+          round,
+          tribes,
+          isMerged,
+          eliminated,
+          logs,
+          winner,
+          roundChallenge,
+          alliances,
+          relationships,
+          advantages,
+          resumeScores,
+          seasonName,
+          votingHistory,
+          savedAt: new Date().toISOString(),
+        })
+      );
+
+      // Also archive into Season History
+      const historyRaw = localStorage.getItem("simvivor_season_history");
+      const historyList: Array<{
+        id: string;
+        seasonName: string;
+        winnerName: string | null;
+        totalCastaways: number;
+        idolsPlayed: number;
+        day: number;
+        bootOrder: { name: string; day: number; tribeName: string }[];
+        logs: string[];
+        savedAt: string;
+      }> = historyRaw ? JSON.parse(historyRaw) : [];
+
+      const totalCastaways =
+        tribes.reduce((s, t) => s + t.members.length, 0) + eliminated.length;
+      const idolsPlayed = logs.filter((l) =>
+        l.includes("Hidden Immunity Idol")
+      ).length;
+      const entry = {
+        id: setup.seasonName,
+        seasonName: setup.seasonName,
+        winnerName: winner?.name ?? null,
+        totalCastaways,
+        idolsPlayed,
+        day: round * 3,
+        bootOrder: eliminated.map((e) => ({
+          name: e.char.name,
+          day: e.day,
+          tribeName: e.tribeName,
+        })),
+        logs: logs.slice(0, 50),
+        savedAt: new Date().toISOString(),
+      };
+      const idx = historyList.findIndex((h) => h.id === entry.id);
+      if (idx >= 0) {
+        historyList[idx] = entry;
+      } else {
+        historyList.unshift(entry);
+      }
+      localStorage.setItem(
+        "simvivor_season_history",
+        JSON.stringify(historyList)
+      );
+      setSaveStatus("saved");
+      setTimeout(() => setSaveStatus("idle"), 2000);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleDeleteSimulation = () => {
+    try {
+      localStorage.removeItem(SAVED_SIM_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setConfirmDelete(false);
+    onDeleteSimulation?.();
+  };
+
+  if (!setup) {
+    return (
+      <div className="space-y-5">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9]">
+            Current Season
+          </h1>
+          <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+            Continue your active season simulation, run immunity challenges, and
+            cast Tribal Council votes.
+          </p>
+        </div>
+
+        <div className="torch-glass rounded-2xl p-10 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#D49B2A]/40 bg-[#C84B22]/20">
+            <Flame className="h-6 w-6 text-[#D49B2A]" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-lg font-bold text-[#f2efe9]">
+              No Season Currently in Progress
+            </h2>
+            <p className="text-xs text-[#a7b5a6] max-w-md mx-auto">
+              Start a new simulation from your castaway roster to track tribes,
+              immunity challenges, Hidden Immunity Idols, and Tribal Council
+              votes here.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onStartNew}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-5 py-2.5 text-xs font-semibold text-white transition"
+          >
+            Start New Simulation
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const handleUpdateStat = (
+    playerId: string,
+    stat: "physical" | "social" | "strategy",
+    value: number
+  ) => {
+    const clamped = Math.max(1, Math.min(10, value));
+    setTribes((prev) =>
+      prev.map((t) => ({
+        ...t,
+        members: t.members.map((m) =>
+          m.id === playerId ? { ...m, [stat]: clamped } : m
+        ),
+      }))
+    );
+  };
+
+  const handleCreateAlliance = () => {
+    const trimmed = newAllianceName.trim();
+    if (!trimmed) return;
+    setAlliances((prev) => [
+      ...prev,
+      { id: String(Date.now()), name: trimmed, members: [] },
+    ]);
+    setNewAllianceName("");
+  };
+
+  const handleToggleAllianceMember = (allianceId: string, playerId: string) => {
+    setAlliances((prev) =>
+      prev.map((a) => {
+        if (a.id !== allianceId) return a;
+        const exists = a.members.includes(playerId);
+        return {
+          ...a,
+          members: exists
+            ? a.members.filter((id) => id !== playerId)
+            : [...a.members, playerId],
+        };
+      })
+    );
+  };
+
+  const handleGrantAdvantage = (playerId: string, adv: string) => {
+    if (!playerId) return;
+    setAdvantages((prev) => {
+      const current = prev[playerId] || [];
+      if (current.includes(adv)) return prev;
+      return { ...prev, [playerId]: [...current, adv] };
+    });
+    const player = tribes.flatMap((t) => t.members).find((m) => m.id === playerId);
+    if (player) {
+      setLogs((prev) => [
+        ` Day ${round * 3}  ${player.name} received a ${adv}.`,
+        ...prev,
+      ]);
+    }
+  };
+
+  const handleRemoveAdvantage = (playerId: string, adv: string) => {
+    setAdvantages((prev) => {
+      const current = prev[playerId] || [];
+      return { ...prev, [playerId]: current.filter((a) => a !== adv) };
+    });
+  };
+
+  const handleSpeak = (char: CharacterRecord) => {
+    const trimmed = customQuote.trim();
+    if (!trimmed) return;
+    setLogs((prev) => [
+      ` Day ${round * 3}  ${char.name}: "${trimmed}"`,
+      ...prev,
+    ]);
+    setCustomQuote("");
+    setSpeakingCharId(null);
+  };
+
+  const handleTribeSwap = () => {
+    const active = tribes.filter((t) => t.members.length > 0);
+    if (active.length < 2 || isMerged) return;
+    const pool = [...active.flatMap((t) => t.members)].sort(
+      () => Math.random() - 0.5
+    );
+    const swapped = active.map((t) => ({ ...t, members: [] as CharacterRecord[] }));
+    pool.forEach((member, idx) => {
+      swapped[idx % swapped.length].members.push(member);
+    });
+    setTribes(swapped);
+    setLogs((prev) => [
+      ` Day ${round * 3}  Drop your buffs! A Tribe Swap shuffled ${pool.length} castaways across ${swapped.length} tribes.`,
+      ...prev,
+    ]);
+  };
+
+  const formatOrdinal = (n: number) => {
+    const mod100 = n % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+    switch (n % 10) {
+      case 1:
+        return `${n}st`;
+      case 2:
+        return `${n}nd`;
+      case 3:
+        return `${n}rd`;
+      default:
+        return `${n}th`;
+    }
+  };
+
+  const getReactionLog = (name: string) => {
+    const reactions = [
+      ` ${name} glances nervously across the fire.`,
+      ` ${name} lets out a quiet sigh of relief.`,
+      ` ${name} gives a subtle nod to their alliance.`,
+      ` ${name} raises an eyebrow as the vote is read.`,
+      ` ${name} stares into the torchlight without blinking.`,
+    ];
+    return reactions[Math.floor(Math.random() * reactions.length)];
+  };
+
+  const generateTribalDiscussions = (
+    members: CharacterRecord[],
+    immuneId: string | null
+  ) => {
+    const vulnerable = members.filter((m) => m.id !== immuneId);
+    if (vulnerable.length < 2) return [];
+    const pool: { speaker: string; text: string; tone: string }[] = [];
+
+    const shuffled = [...members].sort(() => Math.random() - 0.5);
+    const p1 = shuffled[0];
+    const p2 = shuffled[1] ?? p1;
+    const p3 = shuffled[2] ?? p2;
+    const p4 = shuffled[3] ?? p1;
+
+    const sortedByStrategy = [...members].sort((a, b) => b.strategy - a.strategy);
+    const strategist = sortedByStrategy[0];
+    const target = [...vulnerable].sort((a, b) => a.social - b.social)[0];
+    const ally =
+      members.find(
+        (m) =>
+          m.id !== strategist.id &&
+          alliances.some(
+            (al) => al.members.includes(strategist.id) && al.members.includes(m.id)
+          )
+      ) || members.find((m) => m.id !== strategist.id && m.id !== target.id);
+
+    if (strategist && ally && target) {
+      const stratLines = [
+        `Pulls ${ally.name} aside by the water well: "If we want control of this tribe, ${target.name} has to go tonight."`,
+        `Whispers to ${ally.name} near the shelter: "Don't overthink it is the cleanest vote for us."`,
+        `Maps out the numbers in the sand with ${ally.name}: "We lock in ${target.name} and keep our core intact."`,
+      ];
+      pool.push({
+        speaker: strategist.name,
+        text: stratLines[Math.floor(Math.random() * stratLines.length)],
+        tone: "strategy",
+      });
+    }
+
+    if (target && members.length >= 2) {
+      const listener =
+        members.find((m) => m.id !== target.id && m.id !== strategist?.id) ||
+        members.find((m) => m.id !== target.id);
+      if (listener) {
+        const scrambleLines = [
+          `Scrambles with ${listener.name}: "I know my name is out there. Let's flip the script and blindside ${strategist.name}."`,
+          `Corners ${listener.name} before sundown: "If you vote me out tonight, you're next on ${strategist.name}'s list."`,
+          `Pitches a last-minute deal to ${listener.name}: "Give me one more round and I'm 100% loyal to you."`,
+        ];
+        pool.push({
+          speaker: target.name,
+          text: scrambleLines[Math.floor(Math.random() * scrambleLines.length)],
+          tone: "scramble",
+        });
+      }
+    }
+
+    // Additional varied camp moments
+    pool.push({
+      speaker: p1.name,
+      text: `Confronts ${p2.name} by the fire: "We lost that challenge because people weren't communicating."`,
+      tone: "tension",
+    });
+    pool.push({
+      speaker: p2.name,
+      text: `Whispers to ${p3.name} while gathering firewood: "Watch out has been looking for an idol all afternoon."`,
+      tone: "paranoia",
+    });
+    pool.push({
+      speaker: p3.name,
+      text: `Checks in with ${p1.name}: "Are we splitting the vote tonight just in case someone has an advantage?"`,
+      tone: "strategy",
+    });
+    pool.push({
+      speaker: p4.name,
+      text: `Jokes with ${p2.name} to ease the tension: "At least Tribal Council has better seating than this shelter."`,
+      tone: "social",
+    });
+
+    const idolHolder = members.find((m) =>
+      (advantages[m.id] || []).includes("Hidden Immunity Idol")
+    );
+    if (idolHolder) {
+      pool.push({
+        speaker: idolHolder.name,
+        text: `Checks their bag quietly before Tribal: "I've got an idol in my pocket I feel the heat, I'm playing it."`,
+        tone: "advantage",
+      });
+    }
+
+    // Return 3 to 4 varied moments
+    const count = Math.min(pool.length, Math.random() < 0.5 ? 3 : 4);
+    return pool.sort(() => Math.random() - 0.5).slice(0, count);
+  };
+
+  const remaining = tribes.flatMap((t) => t.members);
+
+  function handleRedoRound() {
+    if (!roundSnapshot) return;
+    setRound(roundSnapshot.round);
+    setTribes(roundSnapshot.tribes);
+    setIsMerged(roundSnapshot.isMerged);
+    setEliminated(roundSnapshot.eliminated);
+    setLogs(roundSnapshot.logs);
+    setWinner(roundSnapshot.winner);
+    setLastRoundVotes(roundSnapshot.lastRoundVotes);
+    setVotingHistory(roundSnapshot.votingHistory);
+    setFtcPlacements({});
+    setPhase("camp");
+    setTribalContext(null);
+    setVoteReveal(null);
+    setRoundSnapshot(null);
+  }
+
+  function playNextRound() {
+    if (winner || remaining.length <= 1) return;
+    setRoundSnapshot({
+      round,
+      tribes: tribes.map((t) => ({ ...t, members: [...t.members] })),
+      isMerged,
+      eliminated: [...eliminated],
+      logs: [...logs],
+      winner,
+      lastRoundVotes: { ...lastRoundVotes },
+      votingHistory: [...votingHistory],
+    });
+
+    const day = round * 3;
+    const activeTribes = tribes.filter((t) => t.members.length > 0);
+
+    // Check for Final Tribal Council (Final 3)
+    if (remaining.length <= 3) {
+      setJuryVotes({});
+      setPhase("ftc");
+      setShowDirectorTools(false);
+      return;
+    }
+
+    // Check Merge
+    let currentTribes = activeTribes;
+    let mergedNow = isMerged;
+    const roundLogs: string[] = [];
+
+    if (!mergedNow && remaining.length <= setup!.mergeAt) {
+      mergedNow = true;
+      setIsMerged(true);
+      currentTribes = [
+        {
+          id: 99,
+          name: "Merged Tribe",
+          color: setup?.mergeColor || "#D49B2A",
+          logoUrl: "",
+          members: remaining,
+        },
+      ];
+      roundLogs.push(
+        ` Day ${day}  Merge Phase! All ${remaining.length} remaining castaways merge.`
+      );
+    }
+
+    // Pick vulnerable tribe & immune player
+    let targetTribe =
+      currentTribes[Math.floor(Math.random() * currentTribes.length)];
+    let immuneId: string | null = null;
+
+    if (mergedNow) {
+      const overrideChar =
+        immunityOverride !== "auto"
+          ? targetTribe.members.find((m) => m.id === immunityOverride)
+          : null;
+      const immWinner =
+        overrideChar ??
+        [...targetTribe.members].sort((a, b) => {
+          const scoreA =
+            roundChallenge.includes("Physical")
+              ? a.physical * 1.4
+              : roundChallenge.includes("Puzzle")
+                ? a.strategy * 1.4
+                : roundChallenge.includes("Social")
+                  ? a.social * 1.4
+                  : a.physical + a.strategy * 0.5;
+          const scoreB =
+            roundChallenge.includes("Physical")
+              ? b.physical * 1.4
+              : roundChallenge.includes("Puzzle")
+                ? b.strategy * 1.4
+                : roundChallenge.includes("Social")
+                  ? b.social * 1.4
+                  : b.physical + b.strategy * 0.5;
+          return scoreB + Math.random() * 4 - (scoreA + Math.random() * 4);
+        })[0];
+      immuneId = immWinner.id;
+      setResumeScores((prev) => ({
+        ...prev,
+        [immWinner.id]: (prev[immWinner.id] || 0) + 1.5,
+      }));
+      roundLogs.push(
+        ` Day ${day} (${roundChallenge})  ${immWinner.name} wins Individual Immunity!`
+      );
+    } else if (currentTribes.length > 1) {
+      const overrideLoser =
+        immunityOverride !== "auto"
+          ? currentTribes.find((t) => String(t.id) === immunityOverride)
+          : null;
+      const tribeChallengeScore = (t: (typeof currentTribes)[number]) =>
+        t.members.reduce((s, m) => {
+          const stat = roundChallenge.includes("Physical")
+            ? m.physical * 1.4
+            : roundChallenge.includes("Puzzle")
+              ? m.strategy * 1.4
+              : roundChallenge.includes("Social")
+                ? m.social * 1.4
+                : m.physical + m.strategy * 0.5;
+          return s + stat;
+        }, 0) /
+          t.members.length +
+        Math.random() * 2;
+      const sortedTribes = [...currentTribes].sort(
+        (a, b) => tribeChallengeScore(a) - tribeChallengeScore(b)
+      );
+      targetTribe = overrideLoser ?? sortedTribes[0];
+      roundLogs.push(
+        ` Day ${day} (${roundChallenge})  ${targetTribe.name} loses Immunity and heads to Tribal Council.`
+      );
+    }
+
+    const vulnerable = targetTribe.members.filter((m) => m.id !== immuneId);
+    if (vulnerable.length === 0) return;
+
+    const discussions = generateTribalDiscussions(targetTribe.members, immuneId);
+    setTribes(currentTribes);
+    setTribalContext({
+      targetTribeId: targetTribe.id,
+      immuneId,
+      roundLogs,
+      discussions,
+      mergedNow,
+      nextTribes: currentTribes,
+    });
+    setPhase("tribal");
+    setDirectedVotes({});
+    setLastRoundVotes({});
+    setShowDirectorTools(false);
+  }
+
+  function resolveTribalVote() {
+    if (!tribalContext || !setup) return;
+    const {
+      targetTribeId,
+      immuneId,
+      roundLogs: baseLogs,
+      mergedNow,
+      nextTribes: contextTribes,
+    } = tribalContext;
+    const targetTribe = contextTribes.find((t) => t.id === targetTribeId);
+    if (!targetTribe) return;
+
+    const day = round * 3;
+    const roundLogs = [...baseLogs];
+    const vulnerable = targetTribe.members.filter((m) => m.id !== immuneId);
+    if (vulnerable.length === 0) return;
+
+    // Score elimination risk
+    const mergeWeights = setup.formulaWeights?.merge ?? {
+      physical: 40,
+      social: 35,
+      strategic: 25,
+      chaos: 15,
+    };
+    const tribeMemberIds = new Set(targetTribe.members.map((m) => m.id));
+    const scored = vulnerable
+      .map((m) => {
+        const activeAlliesCount = alliances.filter(
+          (a) =>
+            a.members.includes(m.id) &&
+            a.members.some((id) => id !== m.id && tribeMemberIds.has(id))
+        ).length;
+        const chaos =
+          (Math.random() * 2 - 1) * (mergeWeights.chaos / 100) * 10;
+        const resume = resumeScores[m.id] || 0;
+        const risk = mergedNow
+          ? m.physical * (mergeWeights.physical / 100) +
+            m.strategy * (mergeWeights.strategic / 100) +
+            resume -
+            m.social * (mergeWeights.social / 100) -
+            activeAlliesCount * 0.6 +
+            chaos
+          : (10 - m.physical) * 0.35 +
+            (10 - m.social) * 0.4 -
+            m.strategy * 0.25 +
+            Math.random() * 3;
+        return { char: m, risk };
+      })
+      .sort((a, b) => b.risk - a.risk);
+
+    let booted = scored[0].char;
+    const runnerUp = scored[1]?.char ?? booted;
+
+    // Campfire conversations
+    const speakerA = vulnerable[Math.floor(Math.random() * vulnerable.length)];
+    const speakerB =
+      vulnerable.find((v) => v.id !== speakerA.id) ?? speakerA;
+    roundLogs.push(
+      ` Campfire: ${speakerA.name} whispers to ${speakerB.name}: "${booted.name} is ${
+        mergedNow ? "too dangerous to keep around" : "holding the tribe back"
+      } need to stick together tonight."`
+    );
+
+    // Hidden Immunity Idol play (manual override or 20% auto chance)
+    const manualIdol =
+      idolPlayerId !== "auto" && idolPlayerId !== "none"
+        ? vulnerable.find((m) => m.id === idolPlayerId)
+        : null;
+
+    let idolCanceledTarget: CharacterRecord | null = null;
+    if (manualIdol && scored.length > 1) {
+      setResumeScores((prev) => ({
+        ...prev,
+        [manualIdol.id]: (prev[manualIdol.id] || 0) + 2.0,
+      }));
+      roundLogs.push(
+        ` ${manualIdol.name} stands up and plays a Hidden Immunity Idol!`
+      );
+      if (booted.id === manualIdol.id) {
+        idolCanceledTarget = booted;
+        booted = runnerUp;
+      }
+    } else if (
+      idolPlayerId === "auto" &&
+      setup!.idolsEnabled &&
+      scored.length > 1 &&
+      Math.random() < 0.2
+    ) {
+      const idolUser = booted;
+      setResumeScores((prev) => ({
+        ...prev,
+        [idolUser.id]: (prev[idolUser.id] || 0) + 2.0,
+      }));
+      roundLogs.push(
+        ` ${booted.name} stands up and plays a Hidden Immunity Idol! Any votes cast for ${booted.name} will not count.`
+      );
+      idolCanceledTarget = booted;
+      booted = runnerUp;
+    }
+
+    // Vote-by-vote readout (respecting any user-directed votes)
+    const voters = targetTribe.members;
+    const hasDirected = voters.some(
+      (v) => directedVotes[v.id] && directedVotes[v.id] !== "auto"
+    );
+    const votes: string[] = [];
+    const voterMap: Record<string, string> = {};
+
+    if (hasDirected) {
+      const tally: Record<string, number> = {};
+      voters.forEach((voter) => {
+        const dirId = directedVotes[voter.id];
+        const dirTarget =
+          dirId && dirId !== "auto"
+            ? vulnerable.find((m) => m.id === dirId)
+            : null;
+        const chosen =
+          dirTarget ??
+          (voter.id === booted.id ? runnerUp : booted);
+        votes.push(chosen.name);
+        voterMap[voter.id] = chosen.name;
+        if (!idolCanceledTarget || chosen.id !== idolCanceledTarget.id) {
+          tally[chosen.id] = (tally[chosen.id] || 0) + 1;
+        }
+      });
+      const topEntry = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
+      if (topEntry) {
+        const found = vulnerable.find((m) => m.id === topEntry[0]);
+        if (found) booted = found;
+      }
+    } else {
+      const majorityCount = Math.max(1, Math.ceil(voters.length * 0.65));
+      for (let i = 0; i < voters.length; i++) {
+        const voter = voters[i];
+        let targetChar =
+          i < majorityCount
+            ? idolCanceledTarget
+              ? idolCanceledTarget
+              : booted
+            : idolCanceledTarget
+              ? booted
+              : runnerUp;
+        if (targetChar.id === voter.id) {
+          targetChar =
+            vulnerable.find((m) => m.id !== voter.id && m.id !== targetChar.id) ??
+            vulnerable.find((m) => m.id !== voter.id) ??
+            targetChar;
+        }
+        votes.push(targetChar.name);
+        voterMap[voter.id] = targetChar.name;
+      }
+    }
+    // Suspenseful Survivor urn order: shuffle all minority votes with (majorityNeeded - 1)
+    // of the leader's votes so all minority votes are read in unpredictable order before clinching
+    const buckets: Record<string, string[]> = {};
+    votes.forEach((name) => {
+      if (!buckets[name]) buckets[name] = [];
+      buckets[name].push(name);
+    });
+    const sortedBuckets = Object.values(buckets).sort(
+      (a, b) => b.length - a.length
+    );
+    const leaderBucket = sortedBuckets[0] ?? [];
+    const minorityVotes = sortedBuckets.slice(1).flat();
+    const preClinchCount = Math.max(0, leaderBucket.length - 1);
+    const suspensePool = [
+      ...minorityVotes,
+      ...leaderBucket.slice(0, preClinchCount),
+    ].sort(() => Math.random() - 0.5);
+    const orderedVotes = [
+      ...suspensePool,
+      ...leaderBucket.slice(preClinchCount),
+    ];
+
+    setImmunityOverride("auto");
+    setIdolPlayerId("auto");
+    setLogs((prev) => [...roundLogs.reverse(), ...prev]);
+    setVoteReveal({
+      votes: orderedVotes,
+      revealedCount: 0,
+      booted,
+      targetTribeId: targetTribe.id,
+      targetTribeName: targetTribe.name,
+      day,
+      idolCanceledTarget,
+      voterMap,
+      nextTribes: contextTribes,
+    });
+    setPhase("reading");
+    setDirectedVotes({});
+  }
+
+  function getThreatStatus(player: CharacterRecord, resumeScore = 0) {
+    const threatScore =
+      player.physical * 0.4 + player.strategy * 0.35 + resumeScore;
+    const winEquity =
+      player.social * 0.45 + player.strategy * 0.35 + player.physical * 0.2;
+    if (threatScore >= 6.0) return "High Threat" as const;
+    if (winEquity >= 6.0 && threatScore < 5.0)
+      return "Under-the-Radar" as const;
+    if (winEquity < 4.5 && threatScore < 4.0) return "Goat" as const;
+    return "Balanced" as const;
+  }
+
+  function finalizeVoteReveal(reveal: NonNullable<typeof voteReveal>) {
+    if (!setup) return;
+    if (reveal.isFtc) {
+      const counts: Record<string, number> = {};
+      remaining.forEach((f) => {
+        counts[f.id] = 0;
+      });
+      reveal.votes.forEach((name) => {
+        const f = remaining.find((m) => m.name === name);
+        if (f) counts[f.id] = (counts[f.id] || 0) + 1;
+      });
+      const ranked = [...remaining].sort(
+        (a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)
+      );
+      const placements: Record<string, { rank: 1 | 2 | 3; votes: number }> = {};
+      ranked.forEach((f, i) => {
+        placements[f.id] = {
+          rank: (i + 1) as 1 | 2 | 3,
+          votes: counts[f.id] || 0,
+        };
+      });
+      setFtcPlacements(placements);
+      const jurySummary = ranked.map((f) => counts[f.id] || 0).join("-");
+      setVotingHistory((prev) => [
+        ...prev,
+        {
+          round,
+          day: reveal.day,
+          tribeName: "Finale",
+          tribeColor: "#D49B2A",
+          eliminatedName: reveal.booted.name,
+          eliminatedId: reveal.booted.id,
+          voteSummary: jurySummary,
+          votesByVoter: reveal.voterMap,
+          isFtc: true,
+        },
+      ]);
+      const ftcLine = `🏆 Day ${reveal.day} — Final Tribal Council: ${reveal.booted.name} is crowned Sole Survivor of ${setup.seasonName}!`;
+      setWinner(reveal.booted);
+      setLastRoundVotes({});
+      setLogs((prev) => [ftcLine, ...prev]);
+      setPhase("camp");
+      setVoteReveal(null);
+      return;
+    }
+    const nth = formatOrdinal(eliminated.length + 1);
+    const bootedStatus = getThreatStatus(
+      reveal.booted,
+      resumeScores[reveal.booted.id] || 0
+    );
+    const sparedGoat = reveal.nextTribes
+      .find((t) => t.id === reveal.targetTribeId)
+      ?.members.find(
+        (m) =>
+          m.id !== reveal.booted.id &&
+          getThreatStatus(m, resumeScores[m.id] || 0) === "Goat"
+      );
+    const reasonTag =
+      bootedStatus === "High Threat"
+        ? " Voted out — biggest perceived threat left."
+        : sparedGoat
+          ? ` (${sparedGoat.name} spared — seen as a non-threat to take to the Final 2.)`
+          : "";
+    const hostLine = ` Host: "The ${nth} person voted out of Survivor ${setup.seasonName} is: ${reveal.booted.name}."${reasonTag}`;
+
+    // Award +0.2 resumeScore to voters in the majority
+    setResumeScores((prev) => {
+      const next = { ...prev };
+      Object.entries(reveal.voterMap).forEach(([voterId, votedName]) => {
+        if (votedName === reveal.booted.name) {
+          next[voterId] = (next[voterId] || 0) + 0.2;
+        }
+      });
+      return next;
+    });
+    const updatedTribes = reveal.nextTribes.map((t) =>
+      t.id === reveal.targetTribeId
+        ? { ...t, members: t.members.filter((m) => m.id !== reveal.booted.id) }
+        : t
+    );
+
+    const canceledName = reveal.idolCanceledTarget?.name ?? null;
+    const tallyCounts: Record<string, number> = {};
+    Object.values(reveal.voterMap).forEach((name) => {
+      if (canceledName && name === canceledName) return;
+      tallyCounts[name] = (tallyCounts[name] || 0) + 1;
+    });
+    const voteSummary = Object.values(tallyCounts)
+      .sort((a, b) => b - a)
+      .join("-");
+    const tribeObj = reveal.nextTribes.find(
+      (t) => t.id === reveal.targetTribeId
+    );
+
+    setVotingHistory((prev) => [
+      ...prev,
+      {
+        round,
+        day: reveal.day,
+        tribeName: reveal.targetTribeName,
+        tribeColor: tribeObj?.color ?? "#D49B2A",
+        eliminatedName: reveal.booted.name,
+        eliminatedId: reveal.booted.id,
+        voteSummary: voteSummary || "—",
+        votesByVoter: reveal.voterMap,
+        idolCanceledName: canceledName,
+      },
+    ]);
+
+    setLastRoundVotes(reveal.voterMap);
+    setTribes(updatedTribes);
+    setEliminated((prev) => [
+      { char: reveal.booted, day: reveal.day, tribeName: reveal.targetTribeName },
+      ...prev,
+    ]);
+    setLogs((prev) => [hostLine, ...prev]);
+    setRound((r) => r + 1);
+    setPhase("camp");
+    setTribalContext(null);
+    setVoteReveal(null);
+  }
+
+  function revealNextVote() {
+    if (!voteReveal) return;
+    const idx = voteReveal.revealedCount;
+    if (idx >= voteReveal.votes.length) {
+      finalizeVoteReveal(voteReveal);
+      return;
+    }
+    const v = voteReveal.votes[idx];
+    const prefix =
+      idx === 0
+        ? "First vote"
+        : idx === voteReveal.votes.length - 1
+          ? "Final vote"
+          : "Next vote";
+    const voteLine = ` ${prefix}: ${v}${
+      voteReveal.idolCanceledTarget && v === voteReveal.idolCanceledTarget.name
+        ? " (Does not count)"
+        : ""
+    }`;
+    const reaction = getReactionLog(v);
+    setLogs((prev) => [reaction, voteLine, ...prev]);
+
+    const nextCount = idx + 1;
+    const validTally: Record<string, number> = {};
+    voteReveal.votes.slice(0, nextCount).forEach((name) => {
+      if (
+        !voteReveal.idolCanceledTarget ||
+        name !== voteReveal.idolCanceledTarget.name
+      ) {
+        validTally[name] = (validTally[name] || 0) + 1;
+      }
+    });
+    const sortedCounts = Object.values(validTally).sort((a, b) => b - a);
+    const leaderCount = sortedCounts[0] ?? 0;
+    const runnerUpCount = sortedCounts[1] ?? 0;
+    const remainingVotes = voteReveal.votes.length - nextCount;
+    const hasClinched = leaderCount > runnerUpCount + remainingVotes;
+
+    if (hasClinched || nextCount >= voteReveal.votes.length) {
+      finalizeVoteReveal({ ...voteReveal, revealedCount: nextCount });
+    } else {
+      setVoteReveal({ ...voteReveal, revealedCount: nextCount });
+    }
+  }
+
+  function skipAllVotes() {
+    if (!voteReveal) return;
+    const remainingVotes = voteReveal.votes.slice(voteReveal.revealedCount);
+    const newLines: string[] = [];
+    remainingVotes.forEach((v, offset) => {
+      const idx = voteReveal.revealedCount + offset;
+      const prefix =
+        idx === 0
+          ? "First vote"
+          : idx === voteReveal.votes.length - 1
+            ? "Final vote"
+            : "Next vote";
+      newLines.push(
+        ` ${prefix}: ${v}${
+          voteReveal.idolCanceledTarget && v === voteReveal.idolCanceledTarget.name
+            ? " (Does not count)"
+            : ""
+        }`
+      );
+      if (offset === 0) {
+        newLines.push(getReactionLog(v));
+      }
+    });
+    setLogs((prev) => [...newLines.reverse(), ...prev]);
+    finalizeVoteReveal({ ...voteReveal, revealedCount: voteReveal.votes.length });
+  }
+
+  function resolveFinalTribal() {
+    const finalists = remaining;
+    if (finalists.length === 0) return;
+
+    const jury = eliminated.slice(0, Math.min(9, eliminated.length)).map((e) => e.char);
+    const day = round * 3;
+    const ftcLogs: string[] = [];
+    const tally: Record<string, number> = {};
+
+    if (jury.length === 0) {
+      const sole = [...finalists].sort(
+        (a, b) => b.social + b.strategy - (a.social + a.strategy)
+      )[0];
+      setWinner(sole);
+      setLogs((prev) => [
+        `  Day ${day}  Final Tribal Council: ${sole.name} is crowned Sole Survivor!`,
+        ...prev,
+      ]);
+      setPhase("camp");
+      return;
+    }
+
+    const juryVotesList: string[] = [];
+    const juryVoterMap: Record<string, string> = {};
+    jury.forEach((juror) => {
+      const directedId = juryVotes[juror.id];
+      const directedFinalist =
+        directedId && directedId !== "auto"
+          ? finalists.find((f) => f.id === directedId)
+          : null;
+      const chosen =
+        directedFinalist ??
+        [...finalists].sort(
+          (a, b) =>
+            b.social * 0.5 +
+            b.strategy * 0.5 +
+            Math.random() * 3 -
+            (a.social * 0.5 + a.strategy * 0.5 + Math.random() * 3)
+        )[0];
+      tally[chosen.id] = (tally[chosen.id] || 0) + 1;
+      juryVotesList.push(chosen.name);
+      juryVoterMap[juror.id] = chosen.name;
+    });
+
+    const winnerId = Object.entries(tally).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const soleSurvivor =
+      finalists.find((f) => f.id === winnerId) ?? finalists[0];
+
+    const buckets: Record<string, string[]> = {};
+    juryVotesList.forEach((name) => {
+      if (!buckets[name]) buckets[name] = [];
+      buckets[name].push(name);
+    });
+    const bucketList = Object.values(buckets).sort((a, b) => b.length - a.length);
+    const orderedVotes: string[] = [];
+    let added = true;
+    while (added) {
+      added = false;
+      for (const bucket of bucketList) {
+        const next = bucket.pop();
+        if (next) {
+          orderedVotes.push(next);
+          added = true;
+        }
+      }
+    }
+
+    setVoteReveal({
+      votes: orderedVotes,
+      revealedCount: 0,
+      booted: soleSurvivor,
+      targetTribeId: 99,
+      targetTribeName: "Final Tribal Council",
+      day,
+      idolCanceledTarget: null,
+      voterMap: juryVoterMap,
+      nextTribes: tribes,
+      isFtc: true,
+    });
+    setPhase("reading");
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <input
+            type="text"
+            value={seasonName}
+            onChange={(e) => setSeasonName(e.target.value)}
+            onBlur={() => {
+              if (!seasonName.trim()) setSeasonName("Untitled Season");
+            }}
+            aria-label="Season Name"
+            className="bg-transparent text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9] border-b border-transparent hover:border-[#4B724D]/50 focus:border-[#D49B2A] focus:outline-none w-full max-w-md"
+          />
+          <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+            Day {round * 3} · {isMerged ? "Merge Phase" : "Pre-Merge"} ·{" "}
+            {remaining.length} Players Remaining
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {winner && (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await fetch("/api/explore", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    seasonName: setup.seasonName,
+                    winnerName: winner.name,
+                    dayCount: round * 3,
+                    castCount: remaining.length + eliminated.length,
+                    summary: `${winner.name} won ${setup.seasonName} on Day ${round * 3}.`,
+                  }),
+                });
+                if (res.ok) {
+                  alert("Simulation shared globally to Explore Simulations!");
+                } else {
+                  alert("Sign in to share simulations globally.");
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#8fb891]/40 bg-[#142214]/80 hover:bg-[#223A21] px-3.5 py-2.5 text-xs font-semibold text-[#8fb891] transition"
+            >
+              Share Globally
+            </button>
+          )}
+          {roundSnapshot && phase === "camp" && (
+            <button
+              type="button"
+              onClick={handleRedoRound}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D49B2A]/40 bg-[#152216]/80 hover:bg-[#1d301e] px-3.5 py-2.5 text-xs font-semibold text-[#D49B2A] transition"
+              title="Undo the last round and replay it"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Redo Round
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setConfirmRestart(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#4B724D]/50 bg-[#142214]/80 hover:bg-[#223A21] px-3.5 py-2.5 text-xs font-semibold text-[#f2efe9] transition"
+            title="Restart the entire season from Day 1 with the same tribes"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-[#D49B2A]" />
+            Restart Season
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSaveSimulation}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
+              saveStatus === "saved"
+                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                : "border-[#D49B2A]/40 bg-[#152216]/80 hover:bg-[#1d301e] text-[#f2efe9]"
+            }`}
+          >
+            {saveStatus === "saved" ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                Saved
+              </>
+            ) : (
+              <>
+                <Save className="h-3.5 w-3.5 text-[#D49B2A]" />
+                Save
+              </>
+            )}
+          </button>
+
+          {confirmDelete ? (
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 bg-red-950/50 px-2.5 py-1.5">
+              <span className="text-[11px] font-medium text-red-200 px-1">
+                Delete?
+              </span>
+              <button
+                type="button"
+                onClick={handleDeleteSimulation}
+                className="rounded-lg bg-red-600 hover:bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white transition"
+              >
+                Confirm
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-[11px] font-medium text-[#f2efe9] transition"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-[#152216]/80 hover:border-red-500/60 hover:bg-red-950/40 px-3.5 py-2.5 text-xs font-semibold text-red-300 transition"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          )}
+
+          {winner ? (
+            <div className="inline-flex items-center gap-2 rounded-xl border border-[#D49B2A] bg-[#D49B2A]/20 px-4 py-2.5 text-xs font-bold text-[#D49B2A]">
+              <Trophy className="h-4 w-4" />
+              Sole Survivor: {winner.name}
+            </div>
+          ) : phase === "ftc" ? (
+            <button
+              type="button"
+              onClick={resolveFinalTribal}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#D49B2A] hover:bg-[#e0a835] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0c120d] transition"
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              Read Jury Votes &amp; Crown Winner
+            </button>
+          ) : phase === "reading" && voteReveal ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={revealNextVote}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#D49B2A] hover:bg-[#e0a835] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0c120d] transition"
+              >
+                <Flame className="h-3.5 w-3.5" />
+                Read Next Vote ({voteReveal.revealedCount}/{voteReveal.votes.length})
+              </button>
+              <button
+                type="button"
+                onClick={skipAllVotes}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D49B2A]/40 bg-[#152216]/80 hover:bg-[#1d301e] px-3.5 py-2.5 text-xs font-semibold text-[#f2efe9] transition"
+              >
+                Skip All
+              </button>
+            </div>
+          ) : phase === "tribal" ? (
+            <button
+              type="button"
+              onClick={resolveTribalVote}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#D49B2A] hover:bg-[#e0a835] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0c120d] transition"
+            >
+              <Flame className="h-3.5 w-3.5" />
+              Cast Votes &amp; Read Results
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={playNextRound}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Play Next Round
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Round Controls & Director Tools */}
+      {!winner && (phase === "camp" || phase === "tribal") && (
+        <div className="torch-glass rounded-2xl p-4 space-y-4 text-xs">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            {phase === "camp" ? (
+              <div className="flex flex-wrap items-center gap-4">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+              Challenge Type
+            </p>
+            <select
+              value={roundChallenge}
+              onChange={(e) => setRoundChallenge(e.target.value)}
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+            >
+              <option value="Balanced">Balanced</option>
+              <option value="Physical / Endurance">Physical / Endurance</option>
+              <option value="Puzzle / Strategy">Puzzle / Strategy</option>
+              <option value="Social / Memory">Social / Memory</option>
+            </select>
+          </div>
+
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+              {isMerged ? "Immunity Winner" : "Tribe Sent to Tribal"}
+            </p>
+            <select
+              value={immunityOverride}
+              onChange={(e) => setImmunityOverride(e.target.value)}
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+            >
+              <option value="auto">Auto (Rule-Based)</option>
+              {isMerged
+                ? remaining.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))
+                : tribes
+                    .filter((t) => t.members.length > 0)
+                    .map((t) => (
+                      <option key={t.id} value={String(t.id)}>
+                        {t.name}
+                      </option>
+                    ))}
+            </select>
+          </div>
+
+          {setup.idolsEnabled && (
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                Hidden Immunity Idol
+              </p>
+              <select
+                value={idolPlayerId}
+                onChange={(e) => setIdolPlayerId(e.target.value)}
+                className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+              >
+                <option value="auto">Auto (Random Chance)</option>
+                <option value="none">No Idol Played</option>
+                {remaining.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} Plays Idol
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+            </div>
+            ) : (
+              <p className="text-xs text-[#b7c4b6]">
+                Tribal Council in session  adjust stats, alliances, relationships, or advantages before the vote.
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowDirectorTools((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                showDirectorTools
+                  ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
+                  : "border-[#4B724D]/50 bg-[#142214]/80 hover:border-[#D49B2A]/60 text-[#f2efe9]"
+              }`}
+            >
+              <Sliders className="h-3.5 w-3.5" />
+              Director Tools
+            </button>
+          </div>
+
+          {showDirectorTools && (
+            <div className="border-t border-[#4B724D]/30 pt-4 space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { id: "stats", label: "Edit Stats", icon: Sliders },
+                    { id: "alliances", label: "Alliances", icon: Users },
+                    { id: "relationships", label: "Relationships", icon: Heart },
+                    { id: "advantages", label: "Advantages", icon: Sparkles },
+                    { id: "swap", label: "Tribe Swap", icon: Shuffle },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setDirectorTab(tab.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        directorTab === tab.id
+                          ? "bg-[#C84B22] text-white"
+                          : "bg-[#142214]/80 text-[#b7c4b6] hover:text-white"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {directorTab === "stats" && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                      Select Castaway
+                    </p>
+                    <select
+                      value={selectedPlayerId || remaining[0]?.id || ""}
+                      onChange={(e) => setSelectedPlayerId(e.target.value)}
+                      className="torch-input w-full rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                    >
+                      {remaining.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} (P:{m.physical} S:{m.social} ST:{m.strategy})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {(() => {
+                    const activeId = selectedPlayerId || remaining[0]?.id;
+                    const player = remaining.find((m) => m.id === activeId);
+                    if (!player) return null;
+                    return (
+                      <div className="flex flex-wrap gap-3">
+                        {(["physical", "social", "strategy"] as const).map(
+                          (statKey) => (
+                            <div key={statKey} className="space-y-1">
+                              <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                                {statKey}
+                              </p>
+                              <input
+                                type="number"
+                                min={1}
+                                max={10}
+                                value={player[statKey]}
+                                onChange={(e) =>
+                                  handleUpdateStat(
+                                    player.id,
+                                    statKey,
+                                    Number(e.target.value)
+                                  )
+                                }
+                                className="torch-input w-16 rounded-lg px-2 py-1 text-xs text-[#f2efe9]"
+                              />
+                            </div>
+                          )
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {directorTab === "alliances" && (
+                <div className="space-y-3">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newAllianceName}
+                      onChange={(e) => setNewAllianceName(e.target.value)}
+                      placeholder="New alliance name (e.g. Core Four)"
+                      className="torch-input flex-1 rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCreateAlliance}
+                      className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3 py-1.5 text-xs font-bold text-white"
+                    >
+                      Create
+                    </button>
+                  </div>
+                  {alliances.length === 0 ? (
+                    <p className="text-xs text-[#a7b5a6]">
+                      No alliances created yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {alliances.map((al) => (
+                        <div
+                          key={al.id}
+                          className="rounded-xl border border-[#4B724D]/40 bg-[#142214]/60 p-2.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-[#D49B2A]">
+                              {al.name} ({al.members.length})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAlliances((prev) =>
+                                  prev.filter((a) => a.id !== al.id)
+                                )
+                              }
+                              className="text-[11px] text-red-300 hover:text-red-200"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {remaining.map((m) => {
+                              const inAl = al.members.includes(m.id);
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  onClick={() =>
+                                    handleToggleAllianceMember(al.id, m.id)
+                                  }
+                                  className={`rounded-md px-2 py-1 text-[10px] font-medium transition ${
+                                    inAl
+                                      ? "bg-[#D49B2A]/25 border border-[#D49B2A] text-[#f2efe9]"
+                                      : "bg-white/5 border border-white/10 text-[#a7b5a6]"
+                                  }`}
+                                >
+                                  {m.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {directorTab === "relationships" && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-end gap-2.5">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                        Castaway A
+                      </p>
+                      <select
+                        value={relPlayerA || remaining[0]?.id || ""}
+                        onChange={(e) => setRelPlayerA(e.target.value)}
+                        className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                      >
+                        {remaining.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                        Castaway B
+                      </p>
+                      <select
+                        value={relPlayerB || remaining[1]?.id || ""}
+                        onChange={(e) => setRelPlayerB(e.target.value)}
+                        className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                      >
+                        {remaining.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                        Relationship
+                      </p>
+                      <select
+                        value={relType}
+                        onChange={(e) => setRelType(e.target.value)}
+                        className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                      >
+                        <optgroup label="Allied &amp; Positive">
+                          <option value="Close Ally">Close Ally</option>
+                          <option value="Ride or Die">Ride or Die</option>
+                          <option value="Trust">Trust</option>
+                          <option value="Secret Alliance">Secret Alliance</option>
+                          <option value="Showmance">Showmance</option>
+                          <option value="Crush">Crush</option>
+                          <option value="Mentor">Mentor</option>
+                          <option value="Respect">Respect</option>
+                        </optgroup>
+                        <optgroup label="Neutral &amp; Complicated">
+                          <option value="Acquaintance">Acquaintance</option>
+                          <option value="Uneasy Truce">Uneasy Truce</option>
+                          <option value="Frenemy">Frenemy</option>
+                          <option value="Suspicious">Suspicious</option>
+                        </optgroup>
+                        <optgroup label="Hostile &amp; Negative">
+                          <option value="Rival">Rival</option>
+                          <option value="Bitter Rival">Bitter Rival</option>
+                          <option value="Target">Target</option>
+                          <option value="Distrust">Distrust</option>
+                          <option value="Betrayed">Betrayed</option>
+                          <option value="Annoyed By">Annoyed By</option>
+                          <option value="Nemesis">Nemesis</option>
+                        </optgroup>
+                      </select>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                        Direction
+                      </p>
+                      <select
+                        value={relDirection}
+                        onChange={(e) =>
+                          setRelDirection(
+                            e.target.value as "mutual" | "one-sided"
+                          )
+                        }
+                        className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                      >
+                        <option value="mutual">Mutual (&harr;)</option>
+                        <option value="one-sided">One-Sided (&rarr;)</option>
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const a = relPlayerA || remaining[0]?.id;
+                        const b = relPlayerB || remaining[1]?.id;
+                        if (!a || !b || a === b) return;
+                        const key =
+                          relDirection === "mutual"
+                            ? [a, b].sort().join("::")
+                            : `${a}::${b}::one`;
+                        setRelationships((prev) => ({ ...prev, [key]: relType }));
+                      }}
+                      className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-1.5 text-xs font-bold text-white"
+                    >
+                      Set Relationship
+                    </button>
+                  </div>
+
+                  {Object.keys(relationships).length === 0 ? (
+                    <p className="text-xs text-[#a7b5a6]">
+                      No custom relationships set yet.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
+                      {Object.entries(relationships).map(([key, label]) => {
+                        const [idA, idB, dir] = key.split("::");
+                        const isOneSided = dir === "one";
+                        const nameA =
+                          remaining.find((m) => m.id === idA)?.name ?? idA;
+                        const nameB =
+                          remaining.find((m) => m.id === idB)?.name ?? idB;
+                        return (
+                          <div
+                            key={key}
+                            className="inline-flex items-center gap-2 rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 px-2.5 py-1 text-[11px]"
+                          >
+                            <span className="text-[#f2efe9] font-medium">
+                              {nameA} {isOneSided ? "→" : "&"} {nameB}:
+                            </span>
+                            <span className="text-[#D49B2A] font-semibold">
+                              {label}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRelationships((prev) => {
+                                  const next = { ...prev };
+                                  delete next[key];
+                                  return next;
+                                })
+                              }
+                              className="text-red-300 hover:text-red-200 ml-1"
+                            >
+                              
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {directorTab === "advantages" && (
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                      Castaway
+                    </p>
+                    <select
+                      value={selectedPlayerId || remaining[0]?.id || ""}
+                      onChange={(e) => setSelectedPlayerId(e.target.value)}
+                      className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                    >
+                      {remaining.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                      Advantage
+                    </p>
+                    <select
+                      value={selectedAdvantage}
+                      onChange={(e) => setSelectedAdvantage(e.target.value)}
+                      className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                    >
+                      <option value="Hidden Immunity Idol">
+                        Hidden Immunity Idol
+                      </option>
+                      <option value="Extra Vote">Extra Vote</option>
+                      <option value="Safety Without Power">
+                        Safety Without Power
+                      </option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleGrantAdvantage(
+                        selectedPlayerId || remaining[0]?.id || "",
+                        selectedAdvantage
+                      )
+                    }
+                    className="rounded-lg bg-[#D49B2A] hover:bg-[#e0a835] px-3.5 py-1.5 text-xs font-bold text-[#0c120d]"
+                  >
+                    Grant Advantage
+                  </button>
+                </div>
+              )}
+
+              {directorTab === "swap" && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-[#b7c4b6]">
+                    {isMerged
+                      ? "Tribe Swaps are only available during the Pre-Merge phase."
+                      : "Drag and drop any castaway card below onto another tribe, or randomly shuffle everyone."}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={isMerged}
+                    onClick={handleTribeSwap}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#C84B22] hover:bg-[#d9562b] disabled:opacity-40 px-3.5 py-1.5 text-xs font-bold text-white"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    Execute Tribe Swap
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tribes Remaining (Grid) */}
+      <div
+        className={`grid gap-4 ${
+          phase === "tribal" ||
+          phase === "reading" ||
+          tribes.filter((t) => t.members.length > 0).length === 1
+            ? "grid-cols-1"
+            : "grid-cols-1 md:grid-cols-2"
+        }`}
+      >
+        {tribes
+          .filter((t) =>
+            (phase === "tribal" || phase === "reading") && tribalContext
+              ? t.id === tribalContext.targetTribeId
+              : t.members.length > 0
+          )
+          .map((t) => (
+            <div
+              key={t.id}
+              onDragOver={(e) => {
+                if (
+                  !isMerged &&
+                  phase === "camp" &&
+                  showDirectorTools &&
+                  directorTab === "swap"
+                ) {
+                  e.preventDefault();
+                }
+              }}
+              onDrop={() => {
+                if (showDirectorTools && directorTab === "swap") {
+                  handleDropOnTribe(t.id);
+                }
+              }}
+              className={`rounded-2xl border p-4 space-y-3 transition ${
+                draggedPlayer && draggedPlayer.fromTribeId !== t.id
+                  ? "ring-2 ring-[#D49B2A]/60"
+                  : ""
+              }`}
+              style={{
+                borderColor: `${t.color}88`,
+                background: `linear-gradient(160deg, ${t.color}20 0%, rgba(12, 18, 13, 0.9) 100%)`,
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-bold" style={{ color: t.color }}>
+                  {t.name} ({t.members.length})
+                </p>
+                {setup.idolsEnabled && (
+                  <span className="inline-flex items-center gap-1 text-[10px] text-[#D49B2A]">
+                    <Shield className="h-3 w-3" /> Idols Active
+                  </span>
+                )}
+              </div>
+              <div
+                className={
+                  winner && Object.keys(ftcPlacements).length > 0
+                    ? "flex flex-wrap items-end justify-center gap-4 py-2"
+                    : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5"
+                }
+              >
+                {(winner && Object.keys(ftcPlacements).length > 0
+                  ? [...t.members].sort((a, b) => {
+                      const order = (id: string) => {
+                        const r = ftcPlacements[id]?.rank;
+                        return r === 2 ? 0 : r === 1 ? 1 : 2;
+                      };
+                      return order(a.id) - order(b.id);
+                    })
+                  : t.members
+                ).map((m) => {
+                  const canDragSwap =
+                    !isMerged &&
+                    phase === "camp" &&
+                    showDirectorTools &&
+                    directorTab === "swap";
+                  const podium = ftcPlacements[m.id];
+                  const podiumColor =
+                    podium?.rank === 1
+                      ? "#D49B2A"
+                      : podium?.rank === 2
+                        ? "#CBD5E1"
+                        : podium?.rank === 3
+                          ? "#CD7F32"
+                          : null;
+                  return (
+                  <div
+                    key={m.id}
+                    draggable={canDragSwap}
+                    onDragStart={() => {
+                      if (canDragSwap) {
+                        setDraggedPlayer({ playerId: m.id, fromTribeId: t.id });
+                      }
+                    }}
+                    onDragEnd={() => setDraggedPlayer(null)}
+                    className={`relative rounded-xl border p-2.5 text-center space-y-1.5 ${
+                      canDragSwap ? "cursor-grab active:cursor-grabbing" : ""
+                    } ${
+                      podium?.rank === 1
+                        ? "w-48 sm:w-52 py-4"
+                        : podium?.rank === 2
+                          ? "w-40 sm:w-44 py-3"
+                          : podium?.rank === 3
+                            ? "w-36 sm:w-40 py-2"
+                            : ""
+                    }`}
+                    style={{
+                      borderColor: podiumColor ?? `${t.color}55`,
+                      backgroundColor: podiumColor
+                        ? `${podiumColor}22`
+                        : `${t.color}16`,
+                    }}
+                  >
+                    {podium && (
+                      <span
+                        className="inline-block rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#0c120d]"
+                        style={{ backgroundColor: podiumColor ?? "#D49B2A" }}
+                      >
+                        {podium.rank === 1
+                          ? "1st · Sole Survivor"
+                          : podium.rank === 2
+                            ? "2nd · Runner-Up"
+                            : "3rd · Finalist"}{" "}
+                        ({podium.votes})
+                      </span>
+                    )}
+                    <div
+                      className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#223A21] border overflow-hidden text-xs font-bold text-[#f2efe9]"
+                      style={{ borderColor: `${t.color}88` }}
+                    >
+                      {m.image_url ? (
+                        <img
+                          src={m.image_url}
+                          alt={m.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        m.name[0]?.toUpperCase()
+                      )}
+                    </div>
+                    <p className="text-[11px] font-bold text-[#f2efe9] truncate">
+                      {m.name}
+                    </p>
+                    <p className="text-[9px] font-mono text-[#a7b5a6]">
+                      P:{m.physical} S:{m.social} ST:{m.strategy}
+                    </p>
+                    {(() => {
+                      const status = getThreatStatus(
+                        m,
+                        resumeScores[m.id] || 0
+                      );
+                      const badgeClass =
+                        status === "High Threat"
+                          ? "border-red-500/40 bg-red-500/15 text-red-300"
+                          : status === "Under-the-Radar"
+                            ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
+                            : status === "Goat"
+                              ? "border-zinc-500/40 bg-zinc-500/15 text-zinc-300"
+                              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
+                      return (
+                        <div className="mt-1 flex justify-center">
+                          <span
+                            className={`rounded-full border px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider ${badgeClass}`}
+                          >
+                            {status}
+                          </span>
+                        </div>
+                      );
+                    })()}
+                    {!winner &&
+                      phase !== "ftc" &&
+                      (advantages[m.id] || []).length > 0 && (
+                      <div className="mt-1 flex flex-wrap justify-center gap-1">
+                        {(advantages[m.id] || []).map((adv, idx) => (
+                          <span
+                            key={`${adv}-${idx}`}
+                            className="inline-flex items-center gap-0.5 rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-1.5 py-0.5 text-[9px] font-medium text-[#f2ca68]"
+                            title={adv}
+                          >
+                            <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                            <span className="truncate max-w-[110px]">{adv}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-1 pt-1 border-t border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSpeakingCharId(speakingCharId === m.id ? null : m.id);
+                          setCustomQuote("");
+                        }}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-medium text-[#b7c4b6] hover:bg-white/10 hover:text-white transition"
+                        title="Make character say something in the log"
+                      >
+                        <MessageSquare className="h-2.5 w-2.5" />
+                        Say
+                      </button>
+
+                      {lastRoundVotes[m.id] && (
+                        <span
+                          title={`Voted for ${lastRoundVotes[m.id]}`}
+                          className="rounded bg-[#C84B22]/90 px-1.5 py-0.5 text-[9px] font-bold text-white"
+                        >
+                          �  {lastRoundVotes[m.id].split(" ")[0]}
+                        </span>
+                      )}
+                    </div>
+
+                    {speakingCharId === m.id && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleSpeak(m);
+                        }}
+                        className="flex gap-1 pt-1"
+                      >
+                        <input
+                          type="text"
+                          value={customQuote}
+                          onChange={(e) => setCustomQuote(e.target.value)}
+                          placeholder="Type quote..."
+                          autoFocus
+                          className="torch-input min-w-0 flex-1 rounded px-1.5 py-1 text-[10px] text-[#f2efe9]"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded bg-[#D49B2A] px-2 py-1 text-[10px] font-bold text-[#0c120d]"
+                        >
+                          Log
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+      </div>
+
+      {/* Tribal Council � Reading the Votes (on-page) */}
+      {phase === "reading" && voteReveal && (
+        <div className="torch-glass rounded-2xl border border-[#D49B2A]/50 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Flame className="h-4 w-4 text-[#D49B2A]" />
+              <p className="text-sm font-bold text-[#f2efe9]">
+                Tribal Council � Reading the Votes ({voteReveal.revealedCount}/
+                {voteReveal.votes.length})
+              </p>
+            </div>
+            <span className="text-[11px] font-medium text-[#D49B2A]">
+              Click &ldquo;Read Next Vote&rdquo; or &ldquo;Skip All&rdquo; above
+            </span>
+          </div>
+          {voteReveal.revealedCount === 0 ? (
+            <p className="text-xs text-[#a7b5a6]">
+              The votes have been cast. Ready to read the first vote...
+            </p>
+          ) : (
+            (() => {
+              const revealed = voteReveal.votes.slice(
+                0,
+                voteReveal.revealedCount
+              );
+              const tally: Record<string, number> = {};
+              revealed.forEach((name) => {
+                if (
+                  !voteReveal.idolCanceledTarget ||
+                  name !== voteReveal.idolCanceledTarget.name
+                ) {
+                  tally[name] = (tally[name] || 0) + 1;
+                }
+              });
+              const sortedTally = Object.entries(tally).sort(
+                (a, b) => b[1] - a[1]
+              );
+              const isTied =
+                sortedTally.length >= 2 &&
+                sortedTally[0][1] > 0 &&
+                sortedTally[0][1] === sortedTally[1][1];
+
+              return (
+                <div className="space-y-2">
+                  {sortedTally.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#142214]/70 border border-[#4B724D]/35 px-3 py-2 text-[11px]">
+                      <span className="font-bold uppercase tracking-wider text-[#a7b5a6]">
+                        Tally:
+                      </span>
+                      {sortedTally.map(([name, count]) => (
+                        <span
+                          key={name}
+                          className="rounded-md bg-[#1d301e] border border-[#4B724D]/40 px-2 py-0.5 font-semibold text-[#f2efe9]"
+                        >
+                          {name}: <span className="text-[#D49B2A]">{count}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {isTied && (
+                    <div className="rounded-xl border border-[#D49B2A]/60 bg-[#D49B2A]/15 px-3.5 py-2 text-xs font-semibold text-[#D49B2A]">
+                      &ldquo;We&apos;re tied. {sortedTally[0][1]} vote
+                      {sortedTally[0][1] === 1 ? "" : "s"} for{" "}
+                      {sortedTally[0][0]}, {sortedTally[1][1]} vote
+                      {sortedTally[1][1] === 1 ? "" : "s"} for{" "}
+                      {sortedTally[1][0]}.&rdquo;
+                    </div>
+                  )}
+                  {revealed
+                    .map((v, idx) => {
+                      const prefix =
+                        idx === 0
+                          ? "First vote"
+                          : idx === voteReveal.votes.length - 1
+                            ? "Final vote"
+                            : "Next vote";
+                      const canceled =
+                        voteReveal.idolCanceledTarget &&
+                        v === voteReveal.idolCanceledTarget.name;
+                      return (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between rounded-xl bg-[#142214]/80 border border-[#4B724D]/40 px-3.5 py-2 text-xs"
+                        >
+                          <span className="text-[#a7b5a6]">{prefix}:</span>
+                          <span
+                            className={`font-bold ${
+                              canceled
+                                ? "line-through text-red-300"
+                                : "text-[#f2efe9]"
+                            }`}
+                          >
+                            {v} {canceled ? "(Does not count)" : ""}
+                          </span>
+                        </div>
+                      );
+                    })
+                    .reverse()}
+                </div>
+              );
+            })()
+          )}
+        </div>
+      )}
+
+      {/* Tribal Council Focus & Tribemate Discussion */}
+      {phase === "tribal" && tribalContext && (
+        <div className="torch-glass rounded-2xl border border-[#D49B2A]/40 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-[#D49B2A]" />
+              <p className="text-sm font-bold text-[#f2efe9]">
+                Tribal Council Focus · Camp &amp; Scramble Discussions
+              </p>
+            </div>
+            <span className="text-[11px] font-medium text-[#D49B2A]">
+              Safe tribes hidden until votes are read
+            </span>
+          </div>
+          <div className="space-y-2">
+            {tribalContext.discussions.map((d, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl bg-[#142214]/75 border border-[#4B724D]/35 px-3.5 py-2.5 text-xs"
+              >
+                <span className="font-bold text-[#D49B2A]">{d.speaker}: </span>
+                <span className="text-[#e2e8e1]">{d.text}</span>
+              </div>
+            ))}
+          </div>
+
+          {(() => {
+            const targetTribe = tribes.find(
+              (t) => t.id === tribalContext.targetTribeId
+            );
+            if (!targetTribe) return null;
+            const vulnerable = targetTribe.members.filter(
+              (m) => m.id !== tribalContext.immuneId
+            );
+            const tribeMemberIds = new Set(targetTribe.members.map((m) => m.id));
+            const tribeAlliances = alliances.filter((al) =>
+              al.members.some((id) => tribeMemberIds.has(id))
+            );
+            const tribeRels = Object.entries(relationships).filter(([key]) => {
+              const [a, b] = key.split("::");
+              return tribeMemberIds.has(a) && tribeMemberIds.has(b);
+            });
+            return (
+              <>
+                {(tribeAlliances.length > 0 || tribeRels.length > 0) && (
+                  <div className="border-t border-[#4B724D]/30 pt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#a7b5a6]">
+                        Alliances Formed
+                      </p>
+                      {tribeAlliances.length === 0 ? (
+                        <p className="text-xs text-[#a7b5a6]/70">
+                          No alliances formed in this tribe.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {tribeAlliances.map((al) => (
+                            <div
+                              key={al.id}
+                              className="rounded-lg bg-[#142214]/65 border border-[#4B724D]/30 px-2.5 py-1.5 text-xs"
+                            >
+                              <span className="font-bold text-[#D49B2A]">
+                                {al.name}:{" "}
+                              </span>
+                              <span className="text-[#e2e8e1]">
+                                {al.members
+                                  .filter((id) => tribeMemberIds.has(id))
+                                  .map(
+                                    (id) =>
+                                      targetTribe.members.find((m) => m.id === id)
+                                        ?.name ?? id
+                                  )
+                                  .join(", ")}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#a7b5a6]">
+                        Relationship Chart
+                      </p>
+                      {tribeRels.length === 0 ? (
+                        <p className="text-xs text-[#a7b5a6]/70">
+                          No custom relationships set for this tribe.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {tribeRels.map(([key, label]) => {
+                            const [a, b] = key.split("::");
+                            const nameA =
+                              targetTribe.members.find((m) => m.id === a)?.name ??
+                              a;
+                            const nameB =
+                              targetTribe.members.find((m) => m.id === b)?.name ??
+                              b;
+                            const isNegative =
+                              label === "Rival" || label === "Target";
+                            return (
+                              <span
+                                key={key}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] ${
+                                  isNegative
+                                    ? "border-red-500/40 bg-red-950/35 text-red-200"
+                                    : "border-emerald-500/40 bg-emerald-950/35 text-emerald-200"
+                                }`}
+                              >
+                                {nameA} �  {nameB}: <strong>{label}</strong>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="border-t border-[#4B724D]/30 pt-3 space-y-2.5">
+                <p className="text-xs font-bold text-[#f2efe9]">
+                  Direct Votes (Optional  override formula)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {targetTribe.members.map((voter) => (
+                    <div
+                      key={voter.id}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-[#142214]/65 border border-[#4B724D]/30 px-3 py-2 text-xs"
+                    >
+                      <span className="font-medium text-[#f2efe9] truncate">
+                        {voter.name}
+                      </span>
+                      <select
+                        value={directedVotes[voter.id] || "auto"}
+                        onChange={(e) =>
+                          setDirectedVotes((prev) => ({
+                            ...prev,
+                            [voter.id]: e.target.value,
+                          }))
+                        }
+                        className="torch-input rounded-lg px-2 py-1 text-[11px] text-[#f2efe9]"
+                      >
+                        <option value="auto">Auto (Formula)</option>
+                        {vulnerable
+                          .filter((m) => m.id !== voter.id)
+                          .map((target) => (
+                            <option key={target.id} value={target.id}>
+                              Vote {target.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Final Tribal Council (Final 3 Jury Vote) */}
+      {phase === "ftc" && !winner && (
+        <div className="torch-glass rounded-2xl border border-[#D49B2A]/50 p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Trophy className="h-4 w-4 text-[#D49B2A]" />
+              <p className="text-sm font-bold text-[#f2efe9]">
+                Final Tribal Council · Jury Vote ({remaining.length} Finalists)
+              </p>
+            </div>
+            <span className="text-[11px] font-medium text-[#D49B2A]">
+              Direct each juror&apos;s vote or leave as Auto
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {eliminated.slice(0, Math.min(9, eliminated.length)).map((e) => (
+              <div
+                key={e.char.id}
+                className="flex items-center justify-between gap-2 rounded-xl bg-[#142214]/65 border border-[#4B724D]/35 px-3 py-2 text-xs"
+              >
+                <span className="font-medium text-[#f2efe9] truncate">
+                  Juror: {e.char.name}
+                </span>
+                <select
+                  value={juryVotes[e.char.id] || "auto"}
+                  onChange={(ev) =>
+                    setJuryVotes((prev) => ({
+                      ...prev,
+                      [e.char.id]: ev.target.value,
+                    }))
+                  }
+                  className="torch-input rounded-lg px-2 py-1 text-[11px] text-[#f2efe9]"
+                >
+                  <option value="auto">Auto (Formula)</option>
+                  {remaining.map((finalist) => (
+                    <option key={finalist.id} value={finalist.id}>
+                      Vote {finalist.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+
+      {/* Round Logs & Boot Order */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <div className="xl:col-span-7 torch-glass rounded-2xl p-5 space-y-3">
+          <p className="text-sm font-bold text-[#f2efe9]">
+            Simulation Event Log
+          </p>
+          {logs.length === 0 ? (
+            <p className="text-xs text-[#a7b5a6]">
+              Click &ldquo;Play Next Round&rdquo; to begin Day 3.
+            </p>
+          ) : (
+            <ul className="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs text-[#c4cfc3]">
+              {logs.map((entry, idx) => (
+                <li
+                  key={idx}
+                  className="rounded-lg bg-[#142214]/65 px-3 py-2 border border-[#4B724D]/30"
+                >
+                  {entry}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="xl:col-span-5 torch-glass rounded-2xl p-5 space-y-3">
+          <p className="text-sm font-bold text-[#f2efe9]">
+            Boot Order ({eliminated.length})
+          </p>
+          {eliminated.length === 0 ? (
+            <p className="text-xs text-[#a7b5a6]">No castaways voted out yet.</p>
+          ) : (
+            <ul className="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs">
+              {eliminated.map((e, idx) => (
+                <li
+                  key={e.char.id}
+                  className="flex items-center justify-between rounded-lg bg-[#142214]/55 px-3 py-2"
+                >
+                  <span className="font-semibold text-[#f2efe9]">
+                    {eliminated.length - idx}. {e.char.name}
+                  </span>
+                  <span className="text-[11px] text-[#a7b5a6]">
+                    Day {e.day} · {e.tribeName}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {/* Voting History Table (Survivor-style) */}
+      {votingHistory.length > 0 && (
+        <div className="torch-glass rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-bold text-[#f2efe9]">
+              Voting History ({votingHistory.length} Tribal{votingHistory.length === 1 ? "" : "s"})
+            </p>
+            <span className="text-[11px] text-[#a7b5a6]">
+              Updates each round · Active castaways on top
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[11px]">
+              <thead>
+                <tr className="border-b border-[#4B724D]/40 text-[#a7b5a6]">
+                  <th className="py-2 px-3 text-left font-bold sticky left-0 bg-[#0d170e] z-10 min-w-[140px]">
+                    Voter
+                  </th>
+                  {votingHistory.map((h) => {
+                    const targetChar = [
+                      ...remaining,
+                      ...eliminated.map((e) => e.char),
+                    ].find((c) => c.id === h.eliminatedId);
+                    return (
+                      <th
+                        key={h.round}
+                        className="py-2 px-2.5 text-center font-semibold min-w-[95px]"
+                      >
+                        <div className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                          {(h as { isFtc?: boolean }).isFtc
+                            ? "Finale"
+                            : `Ep ${h.round}`}
+                        </div>
+                        <div
+                          className="mx-auto mb-1 h-8 w-8 rounded-full overflow-hidden border bg-[#142214] flex items-center justify-center text-[11px] font-bold text-[#f2efe9]"
+                          style={{ borderColor: h.tribeColor }}
+                        >
+                          {targetChar?.image_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={targetChar.image_url}
+                              alt={h.eliminatedName}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            h.eliminatedName[0]?.toUpperCase()
+                          )}
+                        </div>
+                        <div
+                          className="font-bold truncate"
+                          style={{ color: h.tribeColor }}
+                        >
+                          {h.eliminatedName.split(" ")[0]}
+                        </div>
+                        <div className="text-[10px] font-mono text-[#D49B2A]">
+                          {h.voteSummary}
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ...remaining.map((c) => ({ char: c, elimRound: Infinity })),
+                  ...eliminated.map((e) => {
+                    const vh = votingHistory.find(
+                      (h) => h.eliminatedId === e.char.id
+                    );
+                    return { char: e.char, elimRound: vh?.round ?? 0 };
+                  }),
+                ].map(({ char, elimRound }) => (
+                  <tr
+                    key={char.id}
+                    className="border-b border-[#4B724D]/20 hover:bg-white/5"
+                  >
+                    <td className="py-1.5 px-3 font-semibold text-[#f2efe9] sticky left-0 bg-[#0d170e] z-10 truncate">
+                      {char.name}
+                    </td>
+                    {votingHistory.map((h) => {
+                      if ((h as { isFtc?: boolean }).isFtc) {
+                        const isFinalist = remaining.some(
+                          (f) => f.id === char.id
+                        );
+                        const juryPick = h.votesByVoter[char.id];
+                        return (
+                          <td
+                            key={`ftc-${h.round}`}
+                            className="py-1.5 px-2 text-center"
+                            style={
+                              isFinalist
+                                ? {
+                                    backgroundColor: "#D49B2A22",
+                                    color: "#D49B2A",
+                                  }
+                                : juryPick
+                                  ? {
+                                      backgroundColor: "#D49B2A14",
+                                      color: "#f2efe9",
+                                    }
+                                  : undefined
+                            }
+                          >
+                            {isFinalist ? (
+                              <span className="font-bold">Finalist</span>
+                            ) : juryPick ? (
+                              <span className="font-medium">
+                                {juryPick.split(" ")[0]}
+                              </span>
+                            ) : (
+                              <span className="text-[#7c8e7b]">—</span>
+                            )}
+                          </td>
+                        );
+                      }
+                      if (h.round > elimRound) {
+                        return (
+                          <td
+                            key={h.round}
+                            className="py-1.5 px-2 text-center bg-black/25 text-[#4B724D]/40"
+                          />
+                        );
+                      }
+                      const votedFor = h.votesByVoter[char.id];
+                      const canceledName = (
+                        h as { idolCanceledName?: string | null }
+                      ).idolCanceledName;
+                      const isNullified =
+                        Boolean(canceledName) && votedFor === canceledName;
+                      return (
+                        <td
+                          key={h.round}
+                          className="py-1.5 px-2 text-center"
+                          style={
+                            votedFor
+                              ? {
+                                  backgroundColor: `${h.tribeColor}22`,
+                                  color: "#f2efe9",
+                                }
+                              : undefined
+                          }
+                        >
+                          {votedFor ? (
+                            <span
+                              className={`font-medium ${
+                                isNullified
+                                  ? "line-through text-red-400/75"
+                                  : ""
+                              }`}
+                              title={
+                                isNullified
+                                  ? "Nullified by Hidden Immunity Idol"
+                                  : undefined
+                              }
+                            >
+                              {votedFor.split(" ")[0]}
+                            </span>
+                          ) : (
+                            <span className="text-[#7c8e7b]">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      <ConfirmModal
+        open={confirmRestart}
+        title="Restart Season"
+        message="Restart the entire season from Day 1 with the same tribes? Current progress and boot order will be cleared."
+        confirmLabel="Restart Season"
+        danger={false}
+        onCancel={() => setConfirmRestart(false)}
+        onConfirm={handleRestartSeason}
+      />
+    </div>
+  );
+}

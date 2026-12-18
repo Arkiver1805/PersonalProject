@@ -1,26 +1,55 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0d160d;
+  --foreground: #f2efe9;
+  --olive-deep: #223A21;
+  --olive-moss: #4B724D;
+  --terracotta: #C84B22;
+  --ochre-gold: #D49B2A;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-olive-deep: var(--olive-deep);
+  --color-olive-moss: var(--olive-moss);
+  --color-terracotta: var(--terracotta);
+  --color-ochre-gold: var(--ochre-gold);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Night-torch glassmorphism panel */
+.torch-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(34, 58, 33, 0.55) 0%,
+    rgba(13, 22, 13, 0.82) 100%
+  );
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(212, 155, 42, 0.22);
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.75),
+    0 0 40px -10px rgba(200, 75, 34, 0.18),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.torch-input {
+  background: rgba(10, 18, 10, 0.65);
+  border: 1px solid rgba(75, 114, 77, 0.45);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.torch-input:focus {
+  outline: none;
+  border-color: #D49B2A;
+  box-shadow: 0 0 0 3px rgba(212, 155, 42, 0.18);
 }
