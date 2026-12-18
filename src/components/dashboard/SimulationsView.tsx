@@ -415,6 +415,7 @@ export default function SimulationsView({
                 mergeColor,
                 challengeStyle,
                 idolsEnabled,
+                preExistingRelationships,
                 predictedWinnerId,
                 formulaWeights,
               })

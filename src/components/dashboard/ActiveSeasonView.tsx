@@ -68,16 +68,30 @@ export default function ActiveSeasonView({
   const [editingAllianceId, setEditingAllianceId] = useState<string | null>(
     null
   );
-  const [relationships, setRelationships] = useState<Record<string, string>>({});
+  const [relationships, setRelationships] = useState<Record<string, string>>(() => {
+    if (!setup || setup.preExistingRelationships === false) return {};
+    const allCast = setup.tribes.flatMap((t) => t.members);
+    const castIds = new Set(allCast.map((m) => m.id));
+    const initial: Record<string, string> = {};
+    allCast.forEach((m) => {
+      if (!m.relationships || typeof m.relationships !== "object") return;
+      Object.entries(m.relationships).forEach(([otherId, rel]) => {
+        if (castIds.has(otherId) && typeof rel === "string" && rel.trim()) {
+          initial[[m.id, otherId].sort().join("::")] = rel;
+        }
+      });
+    });
+    return initial;
+  });
   const [relationshipRounds, setRelationshipRounds] = useState<
     Record<string, number>
   >({});
   const [relPlayerA, setRelPlayerA] = useState<string>("");
   const [relPlayerB, setRelPlayerB] = useState<string>("");
   const [relType, setRelType] = useState<string>("Close Ally");
-  const [relDirection, setRelDirection] = useState<"mutual" | "one-sided">(
-    "mutual"
-  );
+  const [relDirection, setRelDirection] = useState<
+    "mutual" | "a-to-b" | "b-to-a"
+  >("mutual");
   const [relSearch, setRelSearch] = useState("");
   const [advantages, setAdvantages] = useState<Record<string, string[]>>({});
   const [resumeScores, setResumeScores] = useState<Record<string, number>>({});
@@ -86,6 +100,18 @@ export default function ActiveSeasonView({
   );
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [isNonElimination, setIsNonElimination] = useState(false);
+  const [showEquityBoard, setShowEquityBoard] = useState(false);
+  const [currentDay, setCurrentDay] = useState(3);
+  const [roundMode, setRoundMode] = useState<
+    "immunity" | "reward" | "camp-only"
+  >("immunity");
+  const [lastReward, setLastReward] = useState<{
+    winnerName: string;
+    rewardName: string;
+    effect: string;
+    day: number;
+    color?: string;
+  } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   function showToast(msg: string) {
     setToastMsg(msg);
@@ -114,6 +140,11 @@ export default function ActiveSeasonView({
   const [selectedAdvantage, setSelectedAdvantage] = useState<string>(
     "Hidden Immunity Idol"
   );
+  const [advantagePlayChance, setAdvantagePlayChance] = useState<number>(65);
+  const [forcedAdvantage, setForcedAdvantage] = useState<{
+    playerId: string;
+    advantage: string;
+  } | null>(null);
 
   // Tribal Council Focus & Discussion state
   const [phase, setPhase] = useState<"camp" | "tribal" | "reading" | "ftc">("camp");
@@ -610,7 +641,119 @@ export default function ActiveSeasonView({
       votingHistory: [...votingHistory],
     });
 
-    const day = round * 3;
+    const day = currentDay;
+    if (roundMode === "camp-only") {
+      const speakers = remaining.slice(0, Math.min(2, remaining.length));
+      const campEvents: string[] = [];
+      if (speakers.length >= 2) {
+        const a = speakers[0];
+        const b = remaining[Math.floor(Math.random() * remaining.length)];
+        if (b && b.id !== a.id) {
+          const relPool = ["Trust", "Close Ally", "Respect", "Tension"];
+          const chosenRel = relPool[Math.floor(Math.random() * relPool.length)];
+          const key = [a.id, b.id].sort().join("::");
+          setRelationships((prev) => ({ ...prev, [key]: chosenRel }));
+          setRelationshipRounds((prev) => ({ ...prev, [key]: round }));
+          campEvents.push(
+            `🏕️ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
+          );
+        }
+      }
+      if (campEvents.length === 0) {
+        campEvents.push(
+          `🏕️ Day ${day} (Camp Life): Castaways strategize around camp.`
+        );
+      }
+      setLogs((prev) => [...campEvents.reverse(), ...prev]);
+      setCurrentDay((d) => d + 1);
+      return;
+    }
+
+    if (roundMode === "reward") {
+      const activeT = tribes.filter((t) => t.members.length > 0);
+      const overrideRewardTribe =
+        immunityOverride !== "auto"
+          ? activeT.find((t) => String(t.id) === immunityOverride)
+          : null;
+      const rewardTribe =
+        activeT.length > 1
+          ? overrideRewardTribe ??
+            [...activeT].sort((a, b) => Math.random() - 0.5)[0]
+          : null;
+      const rewardWinnerChar = !rewardTribe
+        ? (immunityOverride !== "auto"
+            ? remaining.find((m) => m.id === immunityOverride)
+            : null) ??
+          remaining[Math.floor(Math.random() * remaining.length)]
+        : null;
+      const rewardWinner = rewardTribe
+        ? rewardTribe.name
+        : rewardWinnerChar?.name ?? "Winner";
+      if (rewardTribe) {
+        setTribes((prev) =>
+          prev.map((t) =>
+            t.id === rewardTribe.id
+              ? {
+                  ...t,
+                  members: t.members.map((m) => ({
+                    ...m,
+                    physical: Math.min(10, m.physical + 1),
+                    social: Math.min(10, m.social + 1),
+                  })),
+                }
+              : t
+          )
+        );
+      } else if (rewardWinnerChar) {
+        setTribes((prev) =>
+          prev.map((t) => ({
+            ...t,
+            members: t.members.map((m) =>
+              m.id === rewardWinnerChar.id
+                ? {
+                    ...m,
+                    physical: Math.min(10, m.physical + 1),
+                    social: Math.min(10, m.social + 1),
+                  }
+                : m
+            ),
+          }))
+        );
+      }
+      const rewardOptions = [
+        {
+          name: "Fresh Fruit & Protein Feast",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Camp Comfort, Tarps & Pillows",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Fishing Gear & Fire-Making Kit",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Coffee, Pastries & Letters from Home",
+          effect: "+1 Physical & +1 Social",
+        },
+      ];
+      const chosenReward =
+        rewardOptions[Math.floor(Math.random() * rewardOptions.length)];
+      setLastReward({
+        winnerName: rewardWinner,
+        rewardName: chosenReward.name,
+        effect: chosenReward.effect,
+        day,
+        color: rewardTribe?.color,
+      });
+      setLogs((prev) => [
+        `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
+        ...prev,
+      ]);
+      setCurrentDay((d) => d + 1);
+      return;
+    }
     const activeTribes = tribes.filter((t) => t.members.length > 0);
 
     // Check for Final Tribal Council (Final 3)
@@ -656,22 +799,32 @@ export default function ActiveSeasonView({
       const immWinner =
         overrideChar ??
         [...targetTribe.members].sort((a, b) => {
-          const scoreA =
-            roundChallenge.includes("Physical")
-              ? a.physical * 1.4
-              : roundChallenge.includes("Puzzle")
-                ? a.strategy * 1.4
-                : roundChallenge.includes("Social")
-                  ? a.social * 1.4
-                  : a.physical + a.strategy * 0.5;
-          const scoreB =
-            roundChallenge.includes("Physical")
-              ? b.physical * 1.4
-              : roundChallenge.includes("Puzzle")
-                ? b.strategy * 1.4
-                : roundChallenge.includes("Social")
-                  ? b.social * 1.4
-                  : b.physical + b.strategy * 0.5;
+          const getStat = (m: CharacterRecord) => {
+            if (roundChallenge === "Multi-Part (Physical + Puzzle)")
+              return m.physical * 0.8 + m.strategy * 0.8;
+            if (roundChallenge === "Multi-Part (Endurance + Strategy)")
+              return m.physical * 0.7 + m.strategy * 0.9;
+            if (roundChallenge === "Multi-Part (Social + Physical)")
+              return m.social * 0.8 + m.physical * 0.8;
+            if (
+              roundChallenge.includes("Physical") ||
+              roundChallenge.includes("Endurance")
+            )
+              return m.physical * 1.4;
+            if (
+              roundChallenge.includes("Puzzle") ||
+              roundChallenge.includes("Strategy")
+            )
+              return m.strategy * 1.4;
+            if (
+              roundChallenge.includes("Social") ||
+              roundChallenge.includes("Memory")
+            )
+              return m.social * 1.4;
+            return m.physical + m.strategy * 0.5;
+          };
+          const scoreA = getStat(a);
+          const scoreB = getStat(b);
           return scoreB + Math.random() * 4 - (scoreA + Math.random() * 4);
         })[0];
       immuneId = immWinner.id;
@@ -683,19 +836,29 @@ export default function ActiveSeasonView({
         ` Day ${day} (${roundChallenge})  ${immWinner.name} wins Individual Immunity!`
       );
     } else if (currentTribes.length > 1) {
-      const overrideLoser =
+      const overrideWinner =
         immunityOverride !== "auto"
           ? currentTribes.find((t) => String(t.id) === immunityOverride)
           : null;
       const tribeChallengeScore = (t: (typeof currentTribes)[number]) =>
         t.members.reduce((s, m) => {
-          const stat = roundChallenge.includes("Physical")
-            ? m.physical * 1.4
-            : roundChallenge.includes("Puzzle")
-              ? m.strategy * 1.4
-              : roundChallenge.includes("Social")
-                ? m.social * 1.4
-                : m.physical + m.strategy * 0.5;
+          const stat =
+            roundChallenge === "Multi-Part (Physical + Puzzle)"
+              ? m.physical * 0.8 + m.strategy * 0.8
+              : roundChallenge === "Multi-Part (Endurance + Strategy)"
+                ? m.physical * 0.7 + m.strategy * 0.9
+                : roundChallenge === "Multi-Part (Social + Physical)"
+                  ? m.social * 0.8 + m.physical * 0.8
+                  : roundChallenge.includes("Physical") ||
+                      roundChallenge.includes("Endurance")
+                    ? m.physical * 1.4
+                    : roundChallenge.includes("Puzzle") ||
+                        roundChallenge.includes("Strategy")
+                      ? m.strategy * 1.4
+                      : roundChallenge.includes("Social") ||
+                          roundChallenge.includes("Memory")
+                        ? m.social * 1.4
+                        : m.physical + m.strategy * 0.5;
           return s + stat;
         }, 0) /
           t.members.length +
@@ -703,7 +866,9 @@ export default function ActiveSeasonView({
       const sortedTribes = [...currentTribes].sort(
         (a, b) => tribeChallengeScore(a) - tribeChallengeScore(b)
       );
-      targetTribe = overrideLoser ?? sortedTribes[0];
+      targetTribe = overrideWinner
+        ? sortedTribes.find((t) => t.id !== overrideWinner.id) ?? sortedTribes[0]
+        : sortedTribes[0];
       roundLogs.push(
         ` Day ${day} (${roundChallenge})  ${targetTribe.name} loses Immunity and heads to Tribal Council.`
       );
@@ -740,7 +905,119 @@ export default function ActiveSeasonView({
     const targetTribe = contextTribes.find((t) => t.id === targetTribeId);
     if (!targetTribe) return;
 
-    const day = round * 3;
+    const day = currentDay;
+    if (roundMode === "camp-only") {
+      const speakers = remaining.slice(0, Math.min(2, remaining.length));
+      const campEvents: string[] = [];
+      if (speakers.length >= 2) {
+        const a = speakers[0];
+        const b = remaining[Math.floor(Math.random() * remaining.length)];
+        if (b && b.id !== a.id) {
+          const relPool = ["Trust", "Close Ally", "Respect", "Tension"];
+          const chosenRel = relPool[Math.floor(Math.random() * relPool.length)];
+          const key = [a.id, b.id].sort().join("::");
+          setRelationships((prev) => ({ ...prev, [key]: chosenRel }));
+          setRelationshipRounds((prev) => ({ ...prev, [key]: round }));
+          campEvents.push(
+            `🏕️ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
+          );
+        }
+      }
+      if (campEvents.length === 0) {
+        campEvents.push(
+          `🏕️ Day ${day} (Camp Life): Castaways strategize around camp.`
+        );
+      }
+      setLogs((prev) => [...campEvents.reverse(), ...prev]);
+      setCurrentDay((d) => d + 1);
+      return;
+    }
+
+    if (roundMode === "reward") {
+      const activeT = tribes.filter((t) => t.members.length > 0);
+      const overrideRewardTribe =
+        immunityOverride !== "auto"
+          ? activeT.find((t) => String(t.id) === immunityOverride)
+          : null;
+      const rewardTribe =
+        activeT.length > 1
+          ? overrideRewardTribe ??
+            [...activeT].sort((a, b) => Math.random() - 0.5)[0]
+          : null;
+      const rewardWinnerChar = !rewardTribe
+        ? (immunityOverride !== "auto"
+            ? remaining.find((m) => m.id === immunityOverride)
+            : null) ??
+          remaining[Math.floor(Math.random() * remaining.length)]
+        : null;
+      const rewardWinner = rewardTribe
+        ? rewardTribe.name
+        : rewardWinnerChar?.name ?? "Winner";
+      if (rewardTribe) {
+        setTribes((prev) =>
+          prev.map((t) =>
+            t.id === rewardTribe.id
+              ? {
+                  ...t,
+                  members: t.members.map((m) => ({
+                    ...m,
+                    physical: Math.min(10, m.physical + 1),
+                    social: Math.min(10, m.social + 1),
+                  })),
+                }
+              : t
+          )
+        );
+      } else if (rewardWinnerChar) {
+        setTribes((prev) =>
+          prev.map((t) => ({
+            ...t,
+            members: t.members.map((m) =>
+              m.id === rewardWinnerChar.id
+                ? {
+                    ...m,
+                    physical: Math.min(10, m.physical + 1),
+                    social: Math.min(10, m.social + 1),
+                  }
+                : m
+            ),
+          }))
+        );
+      }
+      const rewardOptions = [
+        {
+          name: "Fresh Fruit & Protein Feast",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Camp Comfort, Tarps & Pillows",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Fishing Gear & Fire-Making Kit",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Coffee, Pastries & Letters from Home",
+          effect: "+1 Physical & +1 Social",
+        },
+      ];
+      const chosenReward =
+        rewardOptions[Math.floor(Math.random() * rewardOptions.length)];
+      setLastReward({
+        winnerName: rewardWinner,
+        rewardName: chosenReward.name,
+        effect: chosenReward.effect,
+        day,
+        color: rewardTribe?.color,
+      });
+      setLogs((prev) => [
+        `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
+        ...prev,
+      ]);
+      setCurrentDay((d) => d + 1);
+      return;
+    }
     const roundLogs = [...baseLogs];
     const vulnerable = targetTribe.members.filter((m) => m.id !== immuneId);
     if (vulnerable.length === 0) return;
@@ -792,30 +1069,70 @@ export default function ActiveSeasonView({
       } need to stick together tonight."`
     );
 
-    // Hidden Immunity Idol play (manual override or 20% auto chance)
-    const manualIdol =
-      idolPlayerId !== "auto" && idolPlayerId !== "none"
-        ? vulnerable.find((m) => m.id === idolPlayerId)
-        : null;
+    // Advantage / Hidden Immunity Idol play (forced or targeted holder chance)
+    const bootedAdvs = advantages[booted.id] || [];
+    const defensiveAdv = bootedAdvs.find((a) =>
+      [
+        "Hidden Immunity Idol",
+        "Super Idol",
+        "Safety Without Power",
+        "Shot in the Dark",
+        "Legacy Advantage",
+      ].includes(a)
+    );
 
     let idolCanceledTarget: CharacterRecord | null = null;
-    if (manualIdol && scored.length > 1) {
+    if (forcedAdvantage && scored.length > 1) {
+      const fPlayer = vulnerable.find(
+        (m) => m.id === forcedAdvantage.playerId
+      );
+      if (fPlayer) {
+        setResumeScores((prev) => ({
+          ...prev,
+          [fPlayer.id]: (prev[fPlayer.id] || 0) + 2.0,
+        }));
+        setAdvantages((prev) => ({
+          ...prev,
+          [fPlayer.id]: (prev[fPlayer.id] || []).filter(
+            (a) => a !== forcedAdvantage.advantage
+          ),
+        }));
+        roundLogs.push(
+          `✨ ${fPlayer.name} plays their ${forcedAdvantage.advantage}!`
+        );
+        if (booted.id === fPlayer.id) {
+          idolCanceledTarget = booted;
+          booted = runnerUp;
+        }
+      }
+      setForcedAdvantage(null);
+    } else if (
+      defensiveAdv &&
+      scored.length > 1 &&
+      Math.random() < advantagePlayChance / 100
+    ) {
+      const advUser = booted;
       setResumeScores((prev) => ({
         ...prev,
-        [manualIdol.id]: (prev[manualIdol.id] || 0) + 2.0,
+        [advUser.id]: (prev[advUser.id] || 0) + 2.0,
+      }));
+      setAdvantages((prev) => ({
+        ...prev,
+        [advUser.id]: (prev[advUser.id] || []).filter(
+          (a) => a !== defensiveAdv
+        ),
       }));
       roundLogs.push(
-        ` ${manualIdol.name} stands up and plays a Hidden Immunity Idol!`
+        `✨ ${booted.name} senses the target and plays their ${defensiveAdv}! Any votes cast for ${booted.name} will not count.`
       );
-      if (booted.id === manualIdol.id) {
-        idolCanceledTarget = booted;
-        booted = runnerUp;
-      }
+      idolCanceledTarget = booted;
+      booted = runnerUp;
     } else if (
       idolPlayerId === "auto" &&
       setup!.idolsEnabled &&
       scored.length > 1 &&
-      Math.random() < 0.2
+      !defensiveAdv &&
+      Math.random() < 0.15
     ) {
       const idolUser = booted;
       setResumeScores((prev) => ({
@@ -976,6 +1293,8 @@ export default function ActiveSeasonView({
     const validBuckets = Object.entries(buckets)
       .filter(([name]) => !idolCanceledTarget || name !== idolCanceledTarget.name)
       .sort((a, b) => b[1].length - a[1].length);
+    let revoteVoterMap: Record<string, string> | undefined = undefined;
+    let isRockDraw = false;
     if (
       validBuckets.length >= 2 &&
       validBuckets[0][1].length === validBuckets[1][1].length
@@ -989,12 +1308,14 @@ export default function ActiveSeasonView({
       );
       const revotePool = vulnerable.filter((m) => tiedNames.includes(m.name));
       if (revotePool.length >= 2) {
+        revoteVoterMap = {};
         const revoteCounts: Record<string, number> = {};
         voters
           .filter((v) => !tiedNames.includes(v.name))
           .forEach((v) => {
             const pick =
               revotePool[Math.floor(Math.random() * revotePool.length)];
+            revoteVoterMap![v.id] = pick.name;
             revoteCounts[pick.name] = (revoteCounts[pick.name] || 0) + 1;
           });
         const sortedRevote = Object.entries(revoteCounts).sort(
@@ -1004,6 +1325,7 @@ export default function ActiveSeasonView({
           sortedRevote.length >= 2 &&
           sortedRevote[0][1] === sortedRevote[1][1]
         ) {
+          isRockDraw = true;
           const rockPool = vulnerable.filter(
             (m) => !tiedNames.includes(m.name)
           );
@@ -1046,6 +1368,8 @@ export default function ActiveSeasonView({
       day,
       idolCanceledTarget,
       voterMap,
+      revoteVoterMap,
+      isRockDraw,
       nextTribes: contextTribes,
     });
     setPhase("reading");
@@ -1174,6 +1498,10 @@ export default function ActiveSeasonView({
         eliminatedId: reveal.booted.id,
         voteSummary: voteSummary || "—",
         votesByVoter: reveal.voterMap,
+        revoteByVoter: (
+          reveal as { revoteVoterMap?: Record<string, string> }
+        ).revoteVoterMap,
+        isRockDraw: (reveal as { isRockDraw?: boolean }).isRockDraw,
         idolCanceledName: canceledName,
         isNonElimination,
       },
@@ -1190,6 +1518,7 @@ export default function ActiveSeasonView({
     setIsNonElimination(false);
     setLogs((prev) => [hostLine, ...prev]);
     setRound((r) => r + 1);
+    setCurrentDay((d) => d + 3);
     setPhase("camp");
     setTribalContext(null);
     setVoteReveal(null);
@@ -1277,7 +1606,119 @@ export default function ActiveSeasonView({
         ? mergedBoots
         : eliminated.slice(0, Math.min(9, eliminated.length))
     ).map((e) => e.char);
-    const day = round * 3;
+    const day = currentDay;
+    if (roundMode === "camp-only") {
+      const speakers = remaining.slice(0, Math.min(2, remaining.length));
+      const campEvents: string[] = [];
+      if (speakers.length >= 2) {
+        const a = speakers[0];
+        const b = remaining[Math.floor(Math.random() * remaining.length)];
+        if (b && b.id !== a.id) {
+          const relPool = ["Trust", "Close Ally", "Respect", "Tension"];
+          const chosenRel = relPool[Math.floor(Math.random() * relPool.length)];
+          const key = [a.id, b.id].sort().join("::");
+          setRelationships((prev) => ({ ...prev, [key]: chosenRel }));
+          setRelationshipRounds((prev) => ({ ...prev, [key]: round }));
+          campEvents.push(
+            `🏕️ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
+          );
+        }
+      }
+      if (campEvents.length === 0) {
+        campEvents.push(
+          `🏕️ Day ${day} (Camp Life): Castaways strategize around camp.`
+        );
+      }
+      setLogs((prev) => [...campEvents.reverse(), ...prev]);
+      setCurrentDay((d) => d + 1);
+      return;
+    }
+
+    if (roundMode === "reward") {
+      const activeT = tribes.filter((t) => t.members.length > 0);
+      const overrideRewardTribe =
+        immunityOverride !== "auto"
+          ? activeT.find((t) => String(t.id) === immunityOverride)
+          : null;
+      const rewardTribe =
+        activeT.length > 1
+          ? overrideRewardTribe ??
+            [...activeT].sort((a, b) => Math.random() - 0.5)[0]
+          : null;
+      const rewardWinnerChar = !rewardTribe
+        ? (immunityOverride !== "auto"
+            ? remaining.find((m) => m.id === immunityOverride)
+            : null) ??
+          remaining[Math.floor(Math.random() * remaining.length)]
+        : null;
+      const rewardWinner = rewardTribe
+        ? rewardTribe.name
+        : rewardWinnerChar?.name ?? "Winner";
+      if (rewardTribe) {
+        setTribes((prev) =>
+          prev.map((t) =>
+            t.id === rewardTribe.id
+              ? {
+                  ...t,
+                  members: t.members.map((m) => ({
+                    ...m,
+                    physical: Math.min(10, m.physical + 1),
+                    social: Math.min(10, m.social + 1),
+                  })),
+                }
+              : t
+          )
+        );
+      } else if (rewardWinnerChar) {
+        setTribes((prev) =>
+          prev.map((t) => ({
+            ...t,
+            members: t.members.map((m) =>
+              m.id === rewardWinnerChar.id
+                ? {
+                    ...m,
+                    physical: Math.min(10, m.physical + 1),
+                    social: Math.min(10, m.social + 1),
+                  }
+                : m
+            ),
+          }))
+        );
+      }
+      const rewardOptions = [
+        {
+          name: "Fresh Fruit & Protein Feast",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Camp Comfort, Tarps & Pillows",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Fishing Gear & Fire-Making Kit",
+          effect: "+1 Physical & +1 Social",
+        },
+        {
+          name: "Coffee, Pastries & Letters from Home",
+          effect: "+1 Physical & +1 Social",
+        },
+      ];
+      const chosenReward =
+        rewardOptions[Math.floor(Math.random() * rewardOptions.length)];
+      setLastReward({
+        winnerName: rewardWinner,
+        rewardName: chosenReward.name,
+        effect: chosenReward.effect,
+        day,
+        color: rewardTribe?.color,
+      });
+      setLogs((prev) => [
+        `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
+        ...prev,
+      ]);
+      setCurrentDay((d) => d + 1);
+      return;
+    }
     const ftcLogs: string[] = [];
     const tally: Record<string, number> = {};
 
@@ -1294,33 +1735,39 @@ export default function ActiveSeasonView({
       return;
     }
 
-    const posRels = new Set([
-      "Close Ally",
-      "Ride or Die",
-      "Trust",
-      "Secret Alliance",
-      "Showmance",
-      "Crush",
-      "Mentor",
-      "Respect",
-    ]);
-    const negRels = new Set([
-      "Rival",
-      "Bitter Rival",
-      "Target",
-      "Distrust",
-      "Betrayed",
-      "Annoyed By",
-      "Nemesis",
-    ]);
+    const RELATIONSHIP_WEIGHTS: Record<string, number> = {
+      "Ride or Die": 4.0,
+      Soulmates: 3.8,
+      Showmance: 3.5,
+      "Unbreakable Bond": 3.3,
+      "Secret Alliance": 3.0,
+      "Close Ally": 2.8,
+      Trust: 2.2,
+      Mentor: 2.0,
+      "Protégé": 2.0,
+      Crush: 1.8,
+      Respect: 1.2,
+      "Uneasy Truce": 0.3,
+      Acquaintance: 0,
+      Frenemy: -0.3,
+      Suspicious: -0.6,
+      Tension: -0.8,
+      "Annoyed By": -1.0,
+      Distrust: -1.8,
+      Rival: -2.4,
+      Target: -2.8,
+      Betrayed: -3.2,
+      "Bitter Rival": -3.5,
+      "Blood Feud": -3.8,
+      Nemesis: -4.0,
+      "Arch-Nemesis": -4.5,
+    };
     const juryRelBonus = (jurorId: string, finalistId: string) => {
       const mutual = relationships[[jurorId, finalistId].sort().join("::")];
       const oneSided = relationships[`${jurorId}::${finalistId}::one`];
       const rel = oneSided || mutual;
       if (!rel) return 0;
-      if (posRels.has(rel)) return 2.5;
-      if (negRels.has(rel)) return -2.5;
-      return 0;
+      return RELATIONSHIP_WEIGHTS[rel] ?? 0;
     };
 
     const juryVotesList: string[] = [];
@@ -1402,7 +1849,7 @@ export default function ActiveSeasonView({
             className="bg-transparent text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9] border-b border-transparent hover:border-[#4B724D]/50 focus:border-[#D49B2A] focus:outline-none w-full max-w-md"
           />
           <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
-            Day {round * 3} · {isMerged ? "Merge Phase" : "Pre-Merge"} ·{" "}
+            Day {currentDay} · {isMerged ? "Merge Phase" : "Pre-Merge"} ·{" "}
             {remaining.length} Players Remaining ·{" "}
             {isMerged || remaining.length <= setup.mergeAt
               ? "Jury Active"
@@ -1448,6 +1895,19 @@ export default function ActiveSeasonView({
               Redo Round
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setShowEquityBoard((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
+              showEquityBoard
+                ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#f2ca68]"
+                : "border-[#4B724D]/50 bg-[#142214]/80 hover:bg-[#223A21] text-[#f2efe9]"
+            }`}
+            title="View live Threat & Win Equity rankings"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#D49B2A]" />
+            Power Rankings
+          </button>
           <button
             type="button"
             onClick={() => setConfirmRestart(true)}
@@ -1547,6 +2007,283 @@ export default function ActiveSeasonView({
         </div>
       </div>
 
+      {/* Live Threat & Win Equity Board */}
+      {showEquityBoard && (
+        <div className="torch-glass rounded-2xl border border-[#D49B2A]/40 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#f2efe9] flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#D49B2A]" />
+                Live Threat &amp; Win Equity Rankings ({remaining.length}{" "}
+                Active)
+              </h2>
+              <p className="text-[11px] text-[#a7b5a6]">
+                Updates dynamically with Resume Score, active alliances, and
+                positive/negative relationships.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowEquityBoard(false)}
+              className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-[#a7b5a6] hover:text-white"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="overflow-x-auto max-h-[420px] overflow-y-auto pr-1">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className="sticky top-0 bg-[#0d170e] z-10 border-b border-[#4B724D]/30 text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                <tr>
+                  <th className="py-2 pr-3">#</th>
+                  <th className="py-2 pr-3">Castaway</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 pr-4 w-36">Win Equity</th>
+                  <th className="py-2 pr-4 w-36">Threat</th>
+                  <th className="py-2">Likely Target</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {remaining
+                  .map((m) => {
+                    const resume = resumeScores[m.id] || 0;
+                    const threatScore =
+                      m.physical * 0.4 + m.strategy * 0.35 + resume;
+                    const posCount = Object.entries(relationships).filter(
+                      ([key, label]) => {
+                        const [a, b] = key.split("::");
+                        return (
+                          (a === m.id || b === m.id) &&
+                          [
+                            "Close Ally",
+                            "Ride or Die",
+                            "Soulmates",
+                            "Unbreakable Bond",
+                            "Trust",
+                            "Secret Alliance",
+                            "Showmance",
+                            "Crush",
+                            "Mentor",
+                            "Protégé",
+                            "Respect",
+                          ].includes(label)
+                        );
+                      }
+                    ).length;
+                    const negCount = Object.entries(relationships).filter(
+                      ([key, label]) => {
+                        const [a, b] = key.split("::");
+                        return (
+                          (a === m.id || b === m.id) &&
+                          [
+                            "Rival",
+                            "Bitter Rival",
+                            "Target",
+                            "Distrust",
+                            "Betrayed",
+                            "Annoyed By",
+                            "Blood Feud",
+                            "Nemesis",
+                            "Arch-Nemesis",
+                          ].includes(label)
+                        );
+                      }
+                    ).length;
+                    const allianceCount = alliances.filter((al) =>
+                      al.members.includes(m.id)
+                    ).length;
+                    const winEquity = Math.max(
+                      0,
+                      m.social * 0.45 +
+                        m.strategy * 0.35 +
+                        m.physical * 0.2 +
+                        posCount * 0.25 -
+                        negCount * 0.2 +
+                        allianceCount * 0.3
+                    );
+                    const status = getThreatStatus(m, resume);
+                    const myTribe = tribes.find((t) =>
+                      t.members.some((tm) => tm.id === m.id)
+                    );
+                    const tribemates = (myTribe?.members ?? remaining).filter(
+                      (tm) => tm.id !== m.id
+                    );
+                    const targetScore = (tm: CharacterRecord) => {
+                      const baseThreat =
+                        tm.physical * 0.4 +
+                        tm.strategy * 0.35 +
+                        (resumeScores[tm.id] || 0);
+                      const sharedAlliance = alliances.some(
+                        (al) =>
+                          al.members.includes(m.id) &&
+                          al.members.includes(tm.id)
+                      );
+                      const mutual =
+                        relationships[[m.id, tm.id].sort().join("::")];
+                      const oneSided = relationships[`${m.id}::${tm.id}::one`];
+                      const rel = oneSided || mutual;
+                      const relWeights: Record<string, number> = {
+                        "Ride or Die": 4.0,
+                        Soulmates: 3.8,
+                        Showmance: 3.5,
+                        "Unbreakable Bond": 3.3,
+                        "Secret Alliance": 3.0,
+                        "Close Ally": 2.8,
+                        Trust: 2.2,
+                        Mentor: 2.0,
+                        "Protégé": 2.0,
+                        Crush: 1.8,
+                        Respect: 1.2,
+                        "Uneasy Truce": 0.3,
+                        Acquaintance: 0,
+                        Frenemy: -0.3,
+                        Suspicious: -0.6,
+                        Tension: -0.8,
+                        "Annoyed By": -1.0,
+                        Distrust: -1.8,
+                        Rival: -2.4,
+                        Target: -2.8,
+                        Betrayed: -3.2,
+                        "Bitter Rival": -3.5,
+                        "Blood Feud": -3.8,
+                        Nemesis: -4.0,
+                        "Arch-Nemesis": -4.5,
+                      };
+                      const relVal = rel ? (relWeights[rel] ?? 0) : 0;
+                      return (
+                        baseThreat - (sharedAlliance ? 3.5 : 0) - relVal * 1.2
+                      );
+                    };
+                    const likelyTarget = [...tribemates].sort(
+                      (a, b) => targetScore(b) - targetScore(a)
+                    )[0];
+                    return {
+                      m,
+                      myTribe,
+                      threatScore,
+                      winEquity,
+                      resume,
+                      status,
+                      likelyTarget,
+                    };
+                  })
+                  .sort((a, b) => b.winEquity - a.winEquity)
+                  .map(
+                    (
+                      {
+                        m,
+                        myTribe,
+                        threatScore,
+                        winEquity,
+                        resume,
+                        status,
+                        likelyTarget,
+                      },
+                      idx
+                    ) => (
+                      <tr key={m.id} className="hover:bg-white/5">
+                        <td className="py-2 pr-3 font-mono text-[11px] font-bold text-[#D49B2A]">
+                          #{idx + 1}
+                        </td>
+                        <td className="py-2 pr-3">
+                          <div className="flex items-center gap-2">
+                            <div className="h-6 w-6 rounded-full overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-[10px] font-bold shrink-0">
+                              {m.image_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={m.image_url}
+                                  alt={m.name}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                m.name[0]?.toUpperCase()
+                              )}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-[#f2efe9]">
+                                {m.name}
+                              </p>
+                              {myTribe && (
+                                <p
+                                  className="text-[9px]"
+                                  style={{ color: myTribe.color }}
+                                >
+                                  {myTribe.name}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-2 pr-3">
+                          <span className="rounded-full border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#c4cfc3]">
+                            {status}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-4">
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 h-1.5 rounded-full bg-black/40 overflow-hidden">
+                              <div
+                                className="h-full bg-[#4B724D]"
+                                style={{
+                                  width: `${Math.min(100, (winEquity / 12) * 100)}%`,
+                                }}
+                              />
+                            </div>
+                            <span className="font-mono text-[11px] text-[#8fb891] w-7 text-right">
+                              {winEquity.toFixed(1)}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-2 pr-4">
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 h-1.5 rounded-full bg-black/40 overflow-hidden">
+                              <div
+                                className="h-full bg-[#C84B22]"
+                                style={{
+                                  width: `${Math.min(100, (threatScore / 12) * 100)}%`,
+                                }}
+                              />
+                            </div>
+                            <span className="font-mono text-[11px] text-[#D49B2A] w-7 text-right">
+                              {threatScore.toFixed(1)}
+                            </span>
+                          </div>
+                          {resume > 0 && (
+                            <p className="text-[9px] text-[#a7b5a6]">
+                              Resume +{resume.toFixed(1)}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-2 text-[11px] text-[#c4cfc3]">
+                          {likelyTarget ? (
+                            <div className="flex items-center gap-1.5">
+                              <div className="h-5 w-5 rounded-full overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-[9px] font-bold shrink-0">
+                                {likelyTarget.image_url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={likelyTarget.image_url}
+                                    alt={likelyTarget.name}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  likelyTarget.name[0]?.toUpperCase()
+                                )}
+                              </div>
+                              <span>{likelyTarget.name}</span>
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Round Controls & Director Tools */}
       {!winner && (phase === "camp" || phase === "tribal") && (
         <div className="torch-glass rounded-2xl p-4 space-y-4 text-xs">
@@ -1555,23 +2292,81 @@ export default function ActiveSeasonView({
               <div className="flex flex-wrap items-center gap-4">
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+              Day (Min {currentDay})
+            </p>
+            <input
+              type="number"
+              min={currentDay}
+              value={currentDay}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                if (!Number.isNaN(val) && val >= currentDay) {
+                  setCurrentDay(val);
+                }
+              }}
+              className="torch-input w-20 rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
+            />
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+              Round Mode
+            </p>
+            <select
+              value={roundMode}
+              onChange={(e) =>
+                setRoundMode(
+                  e.target.value as "immunity" | "reward" | "camp-only"
+                )
+              }
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+            >
+              <option value="immunity">Immunity (Elimination)</option>
+              <option value="reward">Reward Challenge</option>
+              <option value="camp-only">Camp Life (No Challenge)</option>
+            </select>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
               Challenge Type
             </p>
             <select
               value={roundChallenge}
+              disabled={roundMode === "camp-only"}
               onChange={(e) => setRoundChallenge(e.target.value)}
-              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <option value="Balanced">Balanced</option>
-              <option value="Physical / Endurance">Physical / Endurance</option>
-              <option value="Puzzle / Strategy">Puzzle / Strategy</option>
-              <option value="Social / Memory">Social / Memory</option>
+              <optgroup label="Single-Focus Challenges">
+                <option value="Physical">Physical</option>
+                <option value="Endurance">Endurance</option>
+                <option value="Puzzle">Puzzle</option>
+                <option value="Strategy">Strategy</option>
+                <option value="Social">Social</option>
+                <option value="Memory">Memory</option>
+              </optgroup>
+              <optgroup label="Multi-Part Challenges">
+                <option value="Multi-Part (Physical + Puzzle)">
+                  Multi-Part (Physical + Puzzle)
+                </option>
+                <option value="Multi-Part (Endurance + Strategy)">
+                  Multi-Part (Endurance + Strategy)
+                </option>
+                <option value="Multi-Part (Social + Physical)">
+                  Multi-Part (Social + Physical)
+                </option>
+              </optgroup>
             </select>
           </div>
 
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
-              {isMerged ? "Immunity Winner" : "Tribe Sent to Tribal"}
+              {roundMode === "reward"
+                ? isMerged
+                  ? "Reward Winner"
+                  : "Winning Tribe"
+                : isMerged
+                  ? "Immunity Winner"
+                  : "Winning Tribe"}
             </p>
             <select
               value={immunityOverride}
@@ -1594,27 +2389,6 @@ export default function ActiveSeasonView({
                     ))}
             </select>
           </div>
-
-          {setup.idolsEnabled && (
-            <div>
-              <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
-                Hidden Immunity Idol
-              </p>
-              <select
-                value={idolPlayerId}
-                onChange={(e) => setIdolPlayerId(e.target.value)}
-                className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
-              >
-                <option value="auto">Auto (Random Chance)</option>
-                <option value="none">No Idol Played</option>
-                {remaining.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} Plays Idol
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
             </div>
             ) : (
               <p className="text-xs text-[#b7c4b6]">
@@ -2062,30 +2836,40 @@ export default function ActiveSeasonView({
                         onChange={(e) => setRelType(e.target.value)}
                         className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
                       >
-                        <optgroup label="Allied &amp; Positive">
-                          <option value="Close Ally">Close Ally</option>
+                        <optgroup label="Allied &amp; Positive (Strongest → Mildest)">
                           <option value="Ride or Die">Ride or Die</option>
-                          <option value="Trust">Trust</option>
-                          <option value="Secret Alliance">Secret Alliance</option>
+                          <option value="Soulmates">Soulmates</option>
                           <option value="Showmance">Showmance</option>
-                          <option value="Crush">Crush</option>
+                          <option value="Unbreakable Bond">
+                            Unbreakable Bond
+                          </option>
+                          <option value="Secret Alliance">
+                            Secret Alliance
+                          </option>
+                          <option value="Close Ally">Close Ally</option>
+                          <option value="Trust">Trust</option>
                           <option value="Mentor">Mentor</option>
+                          <option value="Protégé">Protégé</option>
+                          <option value="Crush">Crush</option>
                           <option value="Respect">Respect</option>
                         </optgroup>
                         <optgroup label="Neutral &amp; Complicated">
-                          <option value="Acquaintance">Acquaintance</option>
                           <option value="Uneasy Truce">Uneasy Truce</option>
+                          <option value="Acquaintance">Acquaintance</option>
                           <option value="Frenemy">Frenemy</option>
                           <option value="Suspicious">Suspicious</option>
+                          <option value="Tension">Tension</option>
                         </optgroup>
-                        <optgroup label="Hostile &amp; Negative">
-                          <option value="Rival">Rival</option>
-                          <option value="Bitter Rival">Bitter Rival</option>
-                          <option value="Target">Target</option>
-                          <option value="Distrust">Distrust</option>
-                          <option value="Betrayed">Betrayed</option>
+                        <optgroup label="Hostile &amp; Negative (Mildest → Most Severe)">
                           <option value="Annoyed By">Annoyed By</option>
+                          <option value="Distrust">Distrust</option>
+                          <option value="Rival">Rival</option>
+                          <option value="Target">Target</option>
+                          <option value="Betrayed">Betrayed</option>
+                          <option value="Bitter Rival">Bitter Rival</option>
+                          <option value="Blood Feud">Blood Feud</option>
                           <option value="Nemesis">Nemesis</option>
+                          <option value="Arch-Nemesis">Arch-Nemesis</option>
                         </optgroup>
                       </select>
                     </div>
@@ -2097,13 +2881,14 @@ export default function ActiveSeasonView({
                         value={relDirection}
                         onChange={(e) =>
                           setRelDirection(
-                            e.target.value as "mutual" | "one-sided"
+                            e.target.value as "mutual" | "a-to-b" | "b-to-a"
                           )
                         }
                         className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
                       >
                         <option value="mutual">Mutual (&harr;)</option>
-                        <option value="one-sided">One-Sided (&rarr;)</option>
+                        <option value="a-to-b">A &rarr; B (One-Sided)</option>
+                        <option value="b-to-a">A &larr; B (One-Sided)</option>
                       </select>
                     </div>
                     <button
@@ -2115,7 +2900,9 @@ export default function ActiveSeasonView({
                         const key =
                           relDirection === "mutual"
                             ? [a, b].sort().join("::")
-                            : `${a}::${b}::one`;
+                            : relDirection === "a-to-b"
+                              ? `${a}::${b}::one`
+                              : `${b}::${a}::one`;
                         setRelationships((prev) => ({ ...prev, [key]: relType }));
                         setRelationshipRounds((prev) => ({
                           ...prev,
@@ -2206,16 +2993,21 @@ export default function ActiveSeasonView({
                           "Distrust",
                           "Betrayed",
                           "Annoyed By",
+                          "Blood Feud",
                           "Nemesis",
+                          "Arch-Nemesis",
                         ].includes(label);
                         const isPositiveRel = [
                           "Close Ally",
                           "Ride or Die",
+                          "Soulmates",
+                          "Unbreakable Bond",
                           "Trust",
                           "Secret Alliance",
                           "Showmance",
                           "Crush",
                           "Mentor",
+                          "Protégé",
                           "Respect",
                         ].includes(label);
                         const tribeA = tribes.find((t) =>
@@ -2250,7 +3042,7 @@ export default function ActiveSeasonView({
                               setRelPlayerB(idB);
                               setRelType(label);
                               setRelDirection(
-                                isOneSided ? "one-sided" : "mutual"
+                                isOneSided ? "a-to-b" : "mutual"
                               );
                             }}
                             title="Click to edit this relationship"
@@ -2435,6 +3227,24 @@ export default function ActiveSeasonView({
                   >
                     Grant Advantage
                   </button>
+                  <div className="flex items-center gap-2 ml-auto">
+                    <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                      Play Chance (When Targeted):{" "}
+                      <strong className="text-[#D49B2A]">
+                        {advantagePlayChance}%
+                      </strong>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={advantagePlayChance}
+                      onChange={(e) =>
+                        setAdvantagePlayChance(Number(e.target.value))
+                      }
+                      className="w-24 accent-[#D49B2A]"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -2573,6 +3383,35 @@ export default function ActiveSeasonView({
       )}
 
       {/* Tribes Remaining (Grid) */}
+      {lastReward && (
+        <div
+          className="torch-glass rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3"
+          style={{ borderColor: `${lastReward.color || "#D49B2A"}66` }}
+        >
+          <div>
+            <p
+              className="text-sm font-bold"
+              style={{ color: lastReward.color || "#f2ca68" }}
+            >
+              🎁 Day {lastReward.day} Reward Winner: {lastReward.winnerName}
+            </p>
+            <p className="text-xs text-[#c4cfc3] mt-0.5">
+              Won{" "}
+              <strong className="text-[#f2efe9]">
+                {lastReward.rewardName}
+              </strong>{" "}
+              — {lastReward.effect} for all members.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLastReward(null)}
+            className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-[#a7b5a6] hover:text-white"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <div
         className={`grid gap-4 ${
           ((phase === "tribal" || phase === "reading") &&
@@ -2622,17 +3461,42 @@ export default function ActiveSeasonView({
                 <p className="text-sm font-bold" style={{ color: t.color }}>
                   {t.name} ({t.members.length})
                 </p>
-                {setup.idolsEnabled && (
-                  <span className="inline-flex items-center gap-1 text-[10px] text-[#D49B2A]">
-                    <Shield className="h-3 w-3" /> Idols Active
-                  </span>
-                )}
+                <div className="flex items-center gap-3">
+                  {t.members.length > 0 && (
+                    <span className="text-[10px] font-mono text-[#a7b5a6]">
+                      Avg P:
+                      {(
+                        t.members.reduce((s, m) => s + m.physical, 0) /
+                        t.members.length
+                      ).toFixed(1)}{" "}
+                      · S:
+                      {(
+                        t.members.reduce((s, m) => s + m.social, 0) /
+                        t.members.length
+                      ).toFixed(1)}{" "}
+                      · ST:
+                      {(
+                        t.members.reduce((s, m) => s + m.strategy, 0) /
+                        t.members.length
+                      ).toFixed(1)}
+                    </span>
+                  )}
+                  {setup.idolsEnabled && (
+                    <span className="inline-flex items-center gap-1 text-[10px] text-[#D49B2A]">
+                      <Shield className="h-3 w-3" /> Idols Active
+                    </span>
+                  )}
+                </div>
               </div>
               <div
                 className={
                   winner && Object.keys(ftcPlacements).length > 0
                     ? "flex flex-wrap items-end justify-center gap-4 py-2"
-                    : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5"
+                    : phase === "tribal" ||
+                        phase === "reading" ||
+                        tribes.filter((tr) => tr.members.length > 0).length === 1
+                      ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"
+                      : "grid grid-cols-2 sm:grid-cols-3 gap-3"
                 }
               >
                 {(winner && Object.keys(ftcPlacements).length > 0
@@ -3424,6 +4288,54 @@ export default function ActiveSeasonView({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-[11px]">
               <thead>
+                <tr className="border-b border-[#4B724D]/25 text-[9px] uppercase tracking-wider text-[#a7b5a6]">
+                  <th className="py-1 px-3 text-left sticky left-0 bg-[#0d170e] z-10">
+                    Phase
+                  </th>
+                  {(() => {
+                    const preCount = votingHistory.filter(
+                      (h) =>
+                        !(h as { isFtc?: boolean }).isFtc &&
+                        h.tribeName !== "Merged Tribe"
+                    ).length;
+                    const mergeCount = votingHistory.filter(
+                      (h) =>
+                        !(h as { isFtc?: boolean }).isFtc &&
+                        h.tribeName === "Merged Tribe"
+                    ).length;
+                    const ftcCount = votingHistory.filter((h) =>
+                      Boolean((h as { isFtc?: boolean }).isFtc)
+                    ).length;
+                    return (
+                      <>
+                        {preCount > 0 && (
+                          <th
+                            colSpan={preCount}
+                            className="py-1 px-2 text-center border-r border-white/10"
+                          >
+                            Pre-Merge
+                          </th>
+                        )}
+                        {mergeCount > 0 && (
+                          <th
+                            colSpan={mergeCount}
+                            className="py-1 px-2 text-center text-[#8fb891] font-semibold border-r border-white/10"
+                          >
+                            Merge · Jury
+                          </th>
+                        )}
+                        {ftcCount > 0 && (
+                          <th
+                            colSpan={ftcCount}
+                            className="py-1 px-2 text-center text-[#D49B2A] font-bold"
+                          >
+                            Finale
+                          </th>
+                        )}
+                      </>
+                    );
+                  })()}
+                </tr>
                 <tr className="border-b border-[#4B724D]/40 text-[#a7b5a6]">
                   <th className="py-2 px-3 text-left font-bold sticky left-0 bg-[#0d170e] z-10 min-w-[140px]">
                     Voter
@@ -3454,30 +4366,78 @@ export default function ActiveSeasonView({
                             ? "Finale"
                             : `Ep ${h.round}`}
                         </div>
-                        <div
-                          className={`mx-auto mb-1 h-8 w-8 rounded-full overflow-hidden border bg-[#142214] flex items-center justify-center text-[11px] font-bold text-[#f2efe9] ${
-                            isNonElim ? "grayscale opacity-45" : ""
-                          }`}
-                          style={{
-                            borderColor: isNonElim ? "#71717a" : h.tribeColor,
-                          }}
-                          title={
-                            isNonElim
-                              ? `${h.eliminatedName} (Non-Elimination)`
-                              : h.eliminatedName
-                          }
-                        >
-                          {targetChar?.image_url ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={targetChar.image_url}
-                              alt={h.eliminatedName}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            h.eliminatedName[0]?.toUpperCase()
-                          )}
-                        </div>
+                        {(h as { isFtc?: boolean }).isFtc && winner ? (
+                          <div className="flex items-end justify-center gap-2.5 mb-1">
+                            {[...remaining]
+                              .sort((a, b) => {
+                                const countFor = (name: string) =>
+                                  Object.values(h.votesByVoter).filter(
+                                    (v) => v === name
+                                  ).length;
+                                return countFor(a.name) - countFor(b.name);
+                              })
+                              .map((f) => {
+                                const isWin = f.id === winner.id;
+                                return (
+                                  <div
+                                    key={f.id}
+                                    className="flex flex-col items-center gap-0.5"
+                                    title={f.name}
+                                  >
+                                    <div
+                                      className={`${
+                                        isWin ? "h-8 w-8" : "h-6 w-6 opacity-85"
+                                      } rounded-full overflow-hidden border bg-[#142214] flex items-center justify-center text-[9px] font-bold text-[#f2efe9]`}
+                                      style={{
+                                        borderColor: isWin
+                                          ? "#D49B2A"
+                                          : "#71717a",
+                                      }}
+                                    >
+                                      {f.image_url ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                          src={f.image_url}
+                                          alt={f.name}
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : (
+                                        f.name[0]?.toUpperCase()
+                                      )}
+                                    </div>
+                                    <span className="text-[8px] text-[#a7b5a6] truncate max-w-[44px]">
+                                      {f.name.split(" ")[0]}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        ) : (
+                          <div
+                            className={`mx-auto mb-1 h-8 w-8 rounded-full overflow-hidden border bg-[#142214] flex items-center justify-center text-[11px] font-bold text-[#f2efe9] ${
+                              isNonElim ? "grayscale opacity-45" : ""
+                            }`}
+                            style={{
+                              borderColor: isNonElim ? "#71717a" : h.tribeColor,
+                            }}
+                            title={
+                              isNonElim
+                                ? `${h.eliminatedName} (Non-Elimination)`
+                                : h.eliminatedName
+                            }
+                          >
+                            {targetChar?.image_url ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={targetChar.image_url}
+                                alt={h.eliminatedName}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              h.eliminatedName[0]?.toUpperCase()
+                            )}
+                          </div>
+                        )}
                         <div
                           className="font-bold truncate"
                           style={{ color: h.tribeColor }}
@@ -3594,6 +4554,10 @@ export default function ActiveSeasonView({
                         );
                       }
                       const votedFor = h.votesByVoter[char.id];
+                      const revoteMap = (
+                        h as { revoteByVoter?: Record<string, string> }
+                      ).revoteByVoter;
+                      const revotedFor = revoteMap?.[char.id];
                       const canceledName = (
                         h as { idolCanceledName?: string | null }
                       ).idolCanceledName;
@@ -3626,6 +4590,15 @@ export default function ActiveSeasonView({
                               }
                             >
                               {votedFor.split(" ")[0]}
+                              {revoteMap && (
+                                <span className="text-[#a7b5a6] font-normal">
+                                  {" "}
+                                  /{" "}
+                                  {revotedFor
+                                    ? revotedFor.split(" ")[0]
+                                    : "—"}
+                                </span>
+                              )}
                             </span>
                           ) : (
                             <span className="text-[#7c8e7b]">—</span>
