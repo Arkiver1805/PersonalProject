@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  Play,
   Shuffle,
   Trash2,
   Sparkles,
@@ -468,14 +467,6 @@ export default function SimulationsView({
           >
             Play Round by Round
             <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={allAssigned.length < 2}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#4B724D]/60 bg-[#223A21]/60 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#f2efe9] transition disabled:opacity-45 disabled:cursor-not-allowed"
-          >
-            <Play className="h-3.5 w-3.5 text-[#D49B2A]" />
-            Quick Run
           </button>
         </div>
       </div>
