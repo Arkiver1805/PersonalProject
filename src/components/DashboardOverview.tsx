@@ -142,8 +142,21 @@ export default function DashboardOverview({
     day: number;
     remainingCount: number;
     winnerName?: string;
+    winnerImage?: string;
     savedAt?: string;
   } | null>(null);
+  const [seasonChampions, setSeasonChampions] = useState<
+    {
+      seasonName: string;
+      winnerName: string;
+      winnerImage?: string;
+      day: number;
+      immunityWins: number;
+      idolsPlayed: number;
+      allianceCount: number;
+      relCount: number;
+    }[]
+  >([]);
   const displayName = username || "Wayne";
 
   useEffect(() => {
@@ -165,10 +178,12 @@ export default function DashboardOverview({
               0
             ) ?? 0;
           setSavedSimSummary({
-            seasonName: parsed.setup.seasonName || "Untitled Season",
-            day: (parsed.round || 1) * 3,
+            seasonName:
+              parsed.seasonName || parsed.setup.seasonName || "Untitled Season",
+            day: parsed.currentDay || (parsed.round || 1) * 3,
             remainingCount,
             winnerName: parsed.winner?.name,
+            winnerImage: parsed.winner?.image_url,
             savedAt: parsed.savedAt,
           });
         }
@@ -177,6 +192,61 @@ export default function DashboardOverview({
       }
     } catch {
       // Ignore malformed saved simulation
+    }
+    try {
+      const histRaw = localStorage.getItem("simvivor_season_history");
+      if (histRaw) {
+        const list = JSON.parse(histRaw) as {
+          seasonName: string;
+          winnerName: string | null;
+          day: number;
+          logs?: string[];
+          snapshot?: {
+            winner?: { id: string; image_url?: string };
+            alliances?: { members: string[] }[];
+            relationships?: Record<string, string>;
+            logs?: string[];
+          };
+        }[];
+        setSeasonChampions(
+          list
+            .filter((s) => Boolean(s.winnerName))
+            .map((s) => {
+              const wName = s.winnerName!;
+              const wId = s.snapshot?.winner?.id;
+              const allLogs = s.snapshot?.logs || s.logs || [];
+              const immunityWins = allLogs.filter(
+                (l) =>
+                  l.includes(wName) && l.includes("wins Individual Immunity")
+              ).length;
+              const idolsPlayed = allLogs.filter(
+                (l) => l.includes(wName) && l.includes("Idol")
+              ).length;
+              const allianceCount = wId
+                ? (s.snapshot?.alliances || []).filter((a) =>
+                    a.members.includes(wId)
+                  ).length
+                : 0;
+              const relCount = wId
+                ? Object.keys(s.snapshot?.relationships || {}).filter((k) =>
+                    k.split("::").includes(wId)
+                  ).length
+                : 0;
+              return {
+                seasonName: s.seasonName,
+                winnerName: wName,
+                winnerImage: s.snapshot?.winner?.image_url,
+                day: s.day,
+                immunityWins,
+                idolsPlayed,
+                allianceCount,
+                relCount,
+              };
+            })
+        );
+      }
+    } catch {
+      // ignore
     }
   }, [activeNav]);
 
@@ -744,10 +814,92 @@ export default function DashboardOverview({
                         Character of the Moment
                       </h2>
                     </div>
-                    <p className="text-xs text-[#a7b5a6]">
-                      Create castaways and run a season to highlight your top
-                      competitor here.
-                    </p>
+                    {savedSimSummary?.winnerName ? (
+                      <div className="space-y-2.5">
+                        <div className="rounded-xl border border-[#D49B2A]/35 bg-[#D49B2A]/10 p-3.5 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="h-10 w-10 rounded-full overflow-hidden border border-[#D49B2A] bg-[#142214] flex items-center justify-center text-xs font-bold text-[#f2ca68] shrink-0">
+                              {savedSimSummary.winnerImage ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={savedSimSummary.winnerImage}
+                                  alt={savedSimSummary.winnerName}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                savedSimSummary.winnerName[0]?.toUpperCase()
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-[#f2ca68] truncate">
+                                {savedSimSummary.winnerName}
+                              </p>
+                              <p className="text-xs text-[#c4cfc3] mt-0.5 truncate">
+                                Sole Survivor of{" "}
+                                <strong className="text-[#f2efe9]">
+                                  {savedSimSummary.seasonName}
+                                </strong>{" "}
+                                (Day {savedSimSummary.day})
+                              </p>
+                            </div>
+                          </div>
+                          <span className="rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/20 px-2.5 py-1 text-[10px] font-bold uppercase text-[#f2ca68] shrink-0">
+                            Champion
+                          </span>
+                        </div>
+                        {seasonChampions.filter(
+                          (c) => c.seasonName !== savedSimSummary.seasonName
+                        ).length > 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {seasonChampions
+                              .filter(
+                                (c) =>
+                                  c.seasonName !== savedSimSummary.seasonName
+                              )
+                              .slice(0, 4)
+                              .map((c) => (
+                                <div
+                                  key={`${c.seasonName}-${c.winnerName}`}
+                                  className="rounded-xl border border-white/10 bg-[#142214]/60 p-3 text-xs space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <div className="h-7 w-7 rounded-full overflow-hidden border border-[#D49B2A]/50 bg-[#142214] flex items-center justify-center text-[10px] font-bold text-[#f2ca68] shrink-0">
+                                        {c.winnerImage ? (
+                                          // eslint-disable-next-line @next/next/no-img-element
+                                          <img
+                                            src={c.winnerImage}
+                                            alt={c.winnerName}
+                                            className="h-full w-full object-cover"
+                                          />
+                                        ) : (
+                                          c.winnerName[0]?.toUpperCase()
+                                        )}
+                                      </div>
+                                      <span className="font-semibold text-[#f2efe9] truncate">
+                                        {c.winnerName}
+                                      </span>
+                                    </div>
+                                    <span className="text-[10px] text-[#a7b5a6] shrink-0">
+                                      {c.seasonName} · Day {c.day}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-[#a7b5a6]">
+                                    {c.immunityWins} Immunity · {c.idolsPlayed}{" "}
+                                    Idols · {c.allianceCount} Alliances ·{" "}
+                                    {c.relCount} Relationships
+                                  </p>
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#a7b5a6]">
+                        Create castaways and run a season to highlight your top
+                        competitor here.
+                      </p>
+                    )}
                   </div>
                 </div>
 

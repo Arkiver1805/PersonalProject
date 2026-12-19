@@ -58,6 +58,7 @@ export interface SimulationSetup {
   idolsEnabled: boolean;
   preExistingRelationships?: boolean;
   predictedWinnerId: string;
+  hostName?: string;
   formulaWeights?: FormulaWeights;
 }
 
@@ -80,6 +81,8 @@ export default function SimulationsView({
     ftc: { physical: 20, social: 45, strategic: 35, chaos: 10 },
   });
   const [seasonName, setSeasonName] = useState("");
+  const [hostId, setHostId] = useState("default");
+  const [hostSearch, setHostSearch] = useState("");
   const [seasonFormat, setSeasonFormat] = useState<"newbie" | "returnee">(
     "newbie"
   );
@@ -133,6 +136,7 @@ export default function SimulationsView({
     tribes.slice(0, tribeCount).flatMap((t) => t.members.map((m) => m.id))
   );
   const filteredCharacters = allCharacters.filter((c) => {
+    if (hostId !== "default" && c.id === hostId) return false;
     if (
       poolSearch.trim() &&
       !c.name.toLowerCase().includes(poolSearch.toLowerCase())
@@ -272,6 +276,41 @@ export default function SimulationsView({
               placeholder="e.g., Island of Strife"
               className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-44"
             />
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+              Season Host
+            </p>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={hostSearch}
+                onChange={(e) => setHostSearch(e.target.value)}
+                placeholder="Search host..."
+                className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9] w-28"
+              />
+              <select
+                value={hostId}
+                onChange={(e) => setHostId(e.target.value)}
+                className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-40"
+              >
+                <option value="default">Jeff Probst (Default)</option>
+                {allCharacters
+                  .filter(
+                    (c) =>
+                      !assignedIds.has(c.id) &&
+                      (!hostSearch.trim() ||
+                        c.name
+                          .toLowerCase()
+                          .includes(hostSearch.toLowerCase()))
+                  )
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
@@ -417,6 +456,11 @@ export default function SimulationsView({
                 idolsEnabled,
                 preExistingRelationships,
                 predictedWinnerId,
+                hostName:
+                  hostId === "default"
+                    ? "Jeff Probst"
+                    : allCharacters.find((c) => c.id === hostId)?.name ||
+                      "Jeff Probst",
                 formulaWeights,
               })
             }

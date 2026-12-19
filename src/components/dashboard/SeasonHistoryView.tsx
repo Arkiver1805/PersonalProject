@@ -183,15 +183,26 @@ export default function SeasonHistoryView({
                     Day {selected.day} · {selected.totalCastaways} Castaways
                   </p>
                 </div>
-                {!selected.winnerName && onResumeSeason && (
-                  <button
-                    type="button"
-                    onClick={onResumeSeason}
-                    className="rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-2 text-xs font-bold text-white transition"
-                  >
-                    Resume Season &rarr;
-                  </button>
-                )}
+                {onResumeSeason &&
+                  Boolean((selected as { snapshot?: unknown }).snapshot) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const snap = (selected as { snapshot?: unknown })
+                          .snapshot;
+                        if (snap) {
+                          localStorage.setItem(
+                            "simvivor_saved_simulation",
+                            JSON.stringify(snap)
+                          );
+                        }
+                        onResumeSeason();
+                      }}
+                      className="rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-2 text-xs font-bold text-white transition"
+                    >
+                      {selected.winnerName ? "View Season →" : "Resume Season →"}
+                    </button>
+                  )}
                 {selected.winnerName && (
                   <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#D49B2A] bg-[#D49B2A]/20 px-3 py-1.5 text-xs font-bold text-[#D49B2A]">
                     <Trophy className="h-3.5 w-3.5" />

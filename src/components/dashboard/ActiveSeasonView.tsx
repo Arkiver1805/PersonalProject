@@ -55,6 +55,20 @@ export default function ActiveSeasonView({
   >("stats");
   const [returneeId, setReturneeId] = useState("");
   const [returneeTribeId, setReturneeTribeId] = useState<number | "">("");
+  const [swapTribeCount, setSwapTribeCount] = useState<2 | 3>(2);
+  const [finalCount, setFinalCount] = useState<2 | 3>(3);
+  const [tribeHistory, setTribeHistory] = useState<Record<string, string[]>>(
+    () => {
+      if (!setup) return {};
+      const map: Record<string, string[]> = {};
+      setup.tribes.forEach((t) => {
+        t.members.forEach((m) => {
+          map[m.id] = [t.color];
+        });
+      });
+      return map;
+    }
+  );
   const [alliances, setAlliances] = useState<
     {
       id: string;
@@ -102,6 +116,8 @@ export default function ActiveSeasonView({
   const [isNonElimination, setIsNonElimination] = useState(false);
   const [showEquityBoard, setShowEquityBoard] = useState(false);
   const [currentDay, setCurrentDay] = useState(3);
+  const [minDay, setMinDay] = useState(1);
+  const [dayInput, setDayInput] = useState("3");
   const [roundMode, setRoundMode] = useState<
     "immunity" | "reward" | "camp-only"
   >("immunity");
@@ -157,6 +173,8 @@ export default function ActiveSeasonView({
     day: number;
     idolCanceledTarget: CharacterRecord | null;
     voterMap: Record<string, string>;
+    revoteVoterMap?: Record<string, string>;
+    isRockDraw?: boolean;
     nextTribes: typeof tribes;
     isFtc?: boolean;
   } | null>(null);
@@ -264,6 +282,10 @@ export default function ActiveSeasonView({
           setSeasonName(saved.seasonName);
         if (Array.isArray(saved.votingHistory))
           setVotingHistory(saved.votingHistory);
+        if (typeof saved.currentDay === "number")
+          setCurrentDay(saved.currentDay);
+        if (saved.tribeHistory && typeof saved.tribeHistory === "object")
+          setTribeHistory(saved.tribeHistory);
       }
     } catch {
       // Ignore malformed saved state
@@ -273,12 +295,10 @@ export default function ActiveSeasonView({
   const handleSaveSimulation = () => {
     if (!setup) return;
     try {
-      localStorage.setItem(
-        SAVED_SIM_KEY,
-        JSON.stringify({
-          setup,
-          round,
-          tribes,
+      const simJson = JSON.stringify({
+        setup,
+        round,
+        tribes,
           isMerged,
           eliminated,
           logs,
@@ -289,10 +309,26 @@ export default function ActiveSeasonView({
           advantages,
           resumeScores,
           seasonName,
+          currentDay,
+          tribeHistory,
           votingHistory,
           savedAt: new Date().toISOString(),
-        })
-      );
+        });
+      try {
+        localStorage.setItem(SAVED_SIM_KEY, simJson);
+      } catch {
+        const rawHist = localStorage.getItem("simvivor_season_history");
+        if (rawHist) {
+          const parsed = JSON.parse(rawHist) as Record<string, unknown>[];
+          const slim = parsed.map((h) => {
+            const copy = { ...h };
+            delete copy.snapshot;
+            return copy;
+          });
+          localStorage.setItem("simvivor_season_history", JSON.stringify(slim));
+        }
+        localStorage.setItem(SAVED_SIM_KEY, simJson);
+      }
 
       // Also archive into Season History
       const historyRaw = localStorage.getItem("simvivor_season_history");
@@ -320,7 +356,7 @@ export default function ActiveSeasonView({
         winnerName: winner?.name ?? null,
         totalCastaways,
         idolsPlayed,
-        day: round * 3,
+        day: currentDay,
         bootOrder: eliminated.map((e) => ({
           name: e.char.name,
           day: e.day,
@@ -328,6 +364,7 @@ export default function ActiveSeasonView({
         })),
         logs: logs.slice(0, 50),
         savedAt: new Date().toISOString(),
+        snapshot: JSON.parse(simJson),
       };
       const idx = historyList.findIndex((h) => h.id === entry.id);
       if (idx >= 0) {
@@ -335,10 +372,23 @@ export default function ActiveSeasonView({
       } else {
         historyList.unshift(entry);
       }
-      localStorage.setItem(
-        "simvivor_season_history",
-        JSON.stringify(historyList)
-      );
+      try {
+        localStorage.setItem(
+          "simvivor_season_history",
+          JSON.stringify(historyList)
+        );
+      } catch {
+        // If localStorage quota is exceeded by snapshots, save without snapshots
+        const slimHistory = historyList.map((h) => {
+          const copy = { ...h } as Record<string, unknown>;
+          delete copy.snapshot;
+          return copy;
+        });
+        localStorage.setItem(
+          "simvivor_season_history",
+          JSON.stringify(slimHistory)
+        );
+      }
       setSaveStatus("saved");
       setTimeout(() => setSaveStatus("idle"), 2000);
     } catch {
@@ -665,7 +715,12 @@ export default function ActiveSeasonView({
         );
       }
       setLogs((prev) => [...campEvents.reverse(), ...prev]);
-      setCurrentDay((d) => d + 1);
+      setCurrentDay((d) => {
+        const next = d + 1;
+        setMinDay(next);
+        setDayInput(String(next));
+        return next;
+      });
       return;
     }
 
@@ -751,13 +806,18 @@ export default function ActiveSeasonView({
         `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
         ...prev,
       ]);
-      setCurrentDay((d) => d + 1);
+      setCurrentDay((d) => {
+        const next = d + 1;
+        setMinDay(next);
+        setDayInput(String(next));
+        return next;
+      });
       return;
     }
     const activeTribes = tribes.filter((t) => t.members.length > 0);
 
     // Check for Final Tribal Council (Final 3)
-    if (remaining.length <= 3) {
+    if (remaining.length <= finalCount) {
       setJuryVotes({});
       setPhase("ftc");
       setShowDirectorTools(false);
@@ -929,7 +989,12 @@ export default function ActiveSeasonView({
         );
       }
       setLogs((prev) => [...campEvents.reverse(), ...prev]);
-      setCurrentDay((d) => d + 1);
+      setCurrentDay((d) => {
+        const next = d + 1;
+        setMinDay(next);
+        setDayInput(String(next));
+        return next;
+      });
       return;
     }
 
@@ -1015,7 +1080,12 @@ export default function ActiveSeasonView({
         `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
         ...prev,
       ]);
-      setCurrentDay((d) => d + 1);
+      setCurrentDay((d) => {
+        const next = d + 1;
+        setMinDay(next);
+        setDayInput(String(next));
+        return next;
+      });
       return;
     }
     const roundLogs = [...baseLogs];
@@ -1451,7 +1521,27 @@ export default function ActiveSeasonView({
         : sparedGoat
           ? ` (${sparedGoat.name} spared — seen as a non-threat to take to the Final 2.)`
           : "";
-    const hostLine = ` Host: "The ${nth} person voted out of Survivor ${setup.seasonName} is: ${reveal.booted.name}."${reasonTag}`;
+    const hostLabel = setup.hostName || "Host";
+    const isJuryBoot =
+      reveal.targetTribeName === "Merged Tribe" ||
+      isMerged ||
+      remaining.length <= setup.mergeAt;
+    const jurorNum =
+      eliminated.filter((e) => e.tribeName === "Merged Tribe").length + 1;
+    const jurorSuffix =
+      jurorNum % 10 === 1 && jurorNum % 100 !== 11
+        ? "st"
+        : jurorNum % 10 === 2 && jurorNum % 100 !== 12
+          ? "nd"
+          : jurorNum % 10 === 3 && jurorNum % 100 !== 13
+            ? "rd"
+            : "th";
+    const juryPhrase = isJuryBoot
+      ? ` and the ${jurorNum}${jurorSuffix} member of our jury`
+      : "";
+    const hostLine = isNonElimination
+      ? `🛡️ ${hostLabel}: "Non-Elimination Twist! ${reveal.booted.name} received the most votes, but nobody is going home tonight."`
+      : ` ${hostLabel}: "The ${nth} person voted out of Survivor ${seasonName}${juryPhrase}: ${reveal.booted.name}."${reasonTag}`;
 
     // Award +0.2 resumeScore to voters in the majority
     setResumeScores((prev) => {
@@ -1518,7 +1608,12 @@ export default function ActiveSeasonView({
     setIsNonElimination(false);
     setLogs((prev) => [hostLine, ...prev]);
     setRound((r) => r + 1);
-    setCurrentDay((d) => d + 3);
+    setCurrentDay((d) => {
+      const next = d + 3;
+      setMinDay(next);
+      setDayInput(String(next));
+      return next;
+    });
     setPhase("camp");
     setTribalContext(null);
     setVoteReveal(null);
@@ -1630,7 +1725,12 @@ export default function ActiveSeasonView({
         );
       }
       setLogs((prev) => [...campEvents.reverse(), ...prev]);
-      setCurrentDay((d) => d + 1);
+      setCurrentDay((d) => {
+        const next = d + 1;
+        setMinDay(next);
+        setDayInput(String(next));
+        return next;
+      });
       return;
     }
 
@@ -1716,7 +1816,12 @@ export default function ActiveSeasonView({
         `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
         ...prev,
       ]);
-      setCurrentDay((d) => d + 1);
+      setCurrentDay((d) => {
+        const next = d + 1;
+        setMinDay(next);
+        setDayInput(String(next));
+        return next;
+      });
       return;
     }
     const ftcLogs: string[] = [];
@@ -1854,6 +1959,7 @@ export default function ActiveSeasonView({
             {isMerged || remaining.length <= setup.mergeAt
               ? "Jury Active"
               : `Jury at ${setup.mergeAt}`}
+            {setup.hostName ? ` · Host: ${setup.hostName}` : ""}
           </p>
         </div>
 
@@ -2292,17 +2398,24 @@ export default function ActiveSeasonView({
               <div className="flex flex-wrap items-center gap-4">
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
-              Day (Min {currentDay})
+              Day (Min {minDay})
             </p>
             <input
-              type="number"
-              min={currentDay}
-              value={currentDay}
+              type="text"
+              inputMode="numeric"
+              value={dayInput}
               onChange={(e) => {
-                const val = Number(e.target.value);
-                if (!Number.isNaN(val) && val >= currentDay) {
+                const raw = e.target.value.replace(/[^0-9]/g, "");
+                setDayInput(raw);
+                const val = Number(raw);
+                if (raw !== "" && val >= minDay) {
                   setCurrentDay(val);
                 }
+              }}
+              onBlur={() => {
+                const clamped = Math.max(minDay, Number(dayInput) || currentDay);
+                setCurrentDay(clamped);
+                setDayInput(String(clamped));
               }}
               className="torch-input w-20 rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
             />
@@ -2456,6 +2569,22 @@ export default function ActiveSeasonView({
                     </button>
                   );
                 })}
+                <div className="ml-auto inline-flex rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 p-0.5 text-[11px]">
+                  {([3, 2] as const).map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setFinalCount(cnt)}
+                      className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                        finalCount === cnt
+                          ? "bg-[#D49B2A] text-[#0c120d]"
+                          : "text-[#a7b5a6] hover:text-[#f2efe9]"
+                      }`}
+                    >
+                      Final {cnt}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {directorTab === "stats" && (
@@ -3342,10 +3471,69 @@ export default function ActiveSeasonView({
                       : "Drag and drop any castaway card below onto another tribe, or randomly shuffle everyone."}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={swapTribeCount}
+                      disabled={isMerged}
+                      onChange={(e) =>
+                        setSwapTribeCount(Number(e.target.value) as 2 | 3)
+                      }
+                      className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9] disabled:opacity-40"
+                    >
+                      <option value={2}>Swap into 2 Tribes</option>
+                      <option value={3}>Swap into 3 Tribes</option>
+                    </select>
                     <button
                       type="button"
                       disabled={isMerged}
-                      onClick={handleTribeSwap}
+                      onClick={() => {
+                        const shuffled = [...remaining].sort(
+                          () => Math.random() - 0.5
+                        );
+                        const baseTribes = [
+                          tribes[0] ?? {
+                            id: 1,
+                            name: "Tribe 1",
+                            color: "#4B724D",
+                            logoUrl: "",
+                            members: [],
+                          },
+                          tribes[1] ?? {
+                            id: 2,
+                            name: "Tribe 2",
+                            color: "#D49B2A",
+                            logoUrl: "",
+                            members: [],
+                          },
+                          tribes[2] ?? {
+                            id: 3,
+                            name: "Tribe 3",
+                            color: "#C84B22",
+                            logoUrl: "",
+                            members: [],
+                          },
+                        ].slice(0, swapTribeCount);
+                        const next = baseTribes.map((t, idx) => ({
+                          ...t,
+                          members: shuffled.filter(
+                            (_, cIdx) => cIdx % swapTribeCount === idx
+                          ),
+                        }));
+                        setTribes(next);
+                        setTribeHistory((prev) => {
+                          const updated = { ...prev };
+                          next.forEach((t) => {
+                            t.members.forEach((m) => {
+                              const hist = updated[m.id] || [];
+                              updated[m.id] = [...hist, t.color];
+                            });
+                          });
+                          return updated;
+                        });
+                        setLogs((prev) => [
+                          `🔀 Tribe Swap! Castaways have been swapped into ${swapTribeCount} tribes.`,
+                          ...prev,
+                        ]);
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#C84B22] hover:bg-[#d9562b] disabled:opacity-40 px-3.5 py-1.5 text-xs font-bold text-white"
                     >
                       <Shuffle className="h-3.5 w-3.5" />
@@ -3375,6 +3563,50 @@ export default function ActiveSeasonView({
                       Merge Tribes Now
                     </button>
                   </div>
+                  {!isMerged && (
+                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/10">
+                      {tribes
+                        .filter((t) => t.members.length > 0)
+                        .map((t) => (
+                          <div
+                            key={t.id}
+                            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#142214]/70 px-2.5 py-1"
+                          >
+                            <input
+                              type="color"
+                              value={t.color}
+                              onChange={(e) => {
+                                const newColor = e.target.value;
+                                setTribes((prev) =>
+                                  prev.map((tr) =>
+                                    tr.id === t.id
+                                      ? { ...tr, color: newColor }
+                                      : tr
+                                  )
+                                );
+                              }}
+                              className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                              title={`Change ${t.name} color`}
+                            />
+                            <input
+                              type="text"
+                              value={t.name}
+                              onChange={(e) => {
+                                const newName = e.target.value;
+                                setTribes((prev) =>
+                                  prev.map((tr) =>
+                                    tr.id === t.id
+                                      ? { ...tr, name: newName }
+                                      : tr
+                                  )
+                                );
+                              }}
+                              className="bg-transparent text-xs font-semibold text-[#f2efe9] w-28 outline-none border-b border-transparent focus:border-[#D49B2A]"
+                            />
+                          </div>
+                        ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -3415,7 +3647,7 @@ export default function ActiveSeasonView({
       <div
         className={`grid gap-4 ${
           ((phase === "tribal" || phase === "reading") &&
-            directorTab !== "swap") ||
+            !(showDirectorTools && directorTab === "swap")) ||
           tribes.filter((t) => t.members.length > 0).length === 1
             ? "grid-cols-1"
             : "grid-cols-1 md:grid-cols-2"
@@ -3425,7 +3657,7 @@ export default function ActiveSeasonView({
           .filter((t) =>
             (phase === "tribal" || phase === "reading") &&
             tribalContext &&
-            directorTab !== "swap"
+            !(showDirectorTools && directorTab === "swap")
               ? t.id === tribalContext.targetTribeId
               : t.members.length > 0
           )
@@ -4447,6 +4679,11 @@ export default function ActiveSeasonView({
                         <div className="text-[10px] font-mono text-[#D49B2A]">
                           {h.voteSummary}
                         </div>
+                        {(h as { isRockDraw?: boolean }).isRockDraw && (
+                          <div className="text-[9px] font-semibold text-red-300 mt-0.5">
+                            🪨 Rock Draw
+                          </div>
+                        )}
                       </th>
                     );
                   })}
@@ -4485,8 +4722,49 @@ export default function ActiveSeasonView({
                     key={char.id}
                     className="border-b border-[#4B724D]/20 hover:bg-white/5"
                   >
-                    <td className="py-1.5 px-3 font-semibold text-[#f2efe9] sticky left-0 bg-[#0d170e] z-10 truncate">
-                      {char.name}
+                    <td
+                      className="py-1.5 px-3 font-semibold text-[#f2efe9] sticky left-0 z-10 truncate bg-[#0d170e]"
+                      style={{
+                        backgroundImage: (() => {
+                          const madeMerge =
+                            (isMerged &&
+                              remaining.some((m) => m.id === char.id)) ||
+                            eliminated.some(
+                              (e) =>
+                                e.char.id === char.id &&
+                                e.tribeName === "Merged Tribe"
+                            );
+                          if (madeMerge) {
+                            const mc = setup?.mergeColor || "#D49B2A";
+                            return `linear-gradient(${mc}28, ${mc}28)`;
+                          }
+                          const cur = tribes.find((t) =>
+                            t.members.some((m) => m.id === char.id)
+                          );
+                          const hist = tribeHistory[char.id];
+                          const col = cur?.color || hist?.[hist.length - 1];
+                          return col
+                            ? `linear-gradient(${col}28, ${col}28)`
+                            : undefined;
+                        })(),
+                      }}
+                    >
+                      <div className="flex items-center gap-2">
+                        {(tribeHistory[char.id] || []).length > 0 && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {(tribeHistory[char.id] || []).map((col, i) => (
+                              <span
+                                key={`${char.id}-th-${i}`}
+                                className="text-[10px] leading-none"
+                                style={{ color: col }}
+                              >
+                                &#9654;
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <span className="truncate">{char.name}</span>
+                      </div>
                     </td>
                     {votingHistory.map((h) => {
                       if ((h as { isFtc?: boolean }).isFtc) {
