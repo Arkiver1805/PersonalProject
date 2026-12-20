@@ -17,6 +17,8 @@ export interface CharacterRecord {
   gender?: string;
   ethnicity?: string;
   nationality?: string;
+  sexuality?: string;
+  hometown?: string;
   age?: number | null;
   is_public?: number;
   image_url: string;
@@ -129,6 +131,8 @@ export default function CharactersView({
   const [gender, setGender] = useState("");
   const [ethnicity, setEthnicity] = useState("");
   const [nationality, setNationality] = useState("");
+  const [sexuality, setSexuality] = useState("");
+  const [hometown, setHometown] = useState("");
   const [age, setAge] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [rawImageUrl, setRawImageUrl] = useState<string | null>(null);
@@ -244,6 +248,8 @@ export default function CharactersView({
     setGender("");
     setEthnicity("");
     setNationality("");
+    setSexuality("");
+    setHometown("");
     setAge("");
     setImageUrl("");
     setRelMap({});
@@ -264,6 +270,8 @@ export default function CharactersView({
     setGender(c.gender || "");
     setEthnicity(c.ethnicity || "");
     setNationality(c.nationality || "");
+    setSexuality(c.sexuality || "");
+    setHometown(c.hometown || "");
     setAge(c.age ? String(c.age) : "");
     setImageUrl(c.image_url || "");
     setRelSearch("");
@@ -362,6 +370,8 @@ export default function CharactersView({
           gender,
           ethnicity,
           nationality,
+          sexuality,
+          hometown,
           age: age ? Number(age) : null,
           imageUrl,
           relationships: relMap,
@@ -832,6 +842,7 @@ export default function CharactersView({
                     selected.gender || null,
                     selected.ethnicity || null,
                     selected.nationality || null,
+                    selected.sexuality || null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -1087,6 +1098,37 @@ export default function CharactersView({
                       value={nationality}
                       onChange={(e) => setNationality(e.target.value)}
                       placeholder="e.g., Filipino"
+                      className="torch-input w-full rounded-xl px-2.5 py-2 text-xs text-[#f2efe9]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#D49B2A] mb-1">
+                      Sexuality
+                    </label>
+                    <select
+                      value={sexuality}
+                      onChange={(e) => setSexuality(e.target.value)}
+                      className="torch-input w-full rounded-xl px-2.5 py-2 text-xs text-[#f2efe9]"
+                    >
+                      <option value="">Not Specified</option>
+                      <option value="Straight">Straight</option>
+                      <option value="Gay">Gay</option>
+                      <option value="Lesbian">Lesbian</option>
+                      <option value="Bisexual">Bisexual</option>
+                      <option value="Pansexual">Pansexual</option>
+                      <option value="Asexual">Asexual</option>
+                      <option value="Queer">Queer</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#D49B2A] mb-1">
+                      Hometown
+                    </label>
+                    <input
+                      type="text"
+                      value={hometown}
+                      onChange={(e) => setHometown(e.target.value)}
+                      placeholder="e.g., Manila, PH"
                       className="torch-input w-full rounded-xl px-2.5 py-2 text-xs text-[#f2efe9]"
                     />
                   </div>

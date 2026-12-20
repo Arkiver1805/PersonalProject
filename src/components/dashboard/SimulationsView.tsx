@@ -471,6 +471,371 @@ export default function SimulationsView({
         </div>
       </div>
 
+      {/* Contestants Pool */}
+      <div
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleDropOnPool}
+        className="torch-glass rounded-2xl p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#f2efe9]">
+              Contestants Pool ({pool.length} Available)
+            </p>
+            <p className="text-[11px] text-[#a7b5a6]">
+              Drag contestants into tribes below, or use Auto-Assign / Randomize
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 px-2.5 py-1 text-xs text-[#a7b5a6]">
+              <span>Cast Size</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = Math.max(2, castSize - 1);
+                  setCastSize(next);
+                  setCastSizeInput(String(next));
+                }}
+                className="h-5 w-5 rounded bg-[#0c140c] text-center text-xs font-bold text-[#f2efe9] hover:bg-[#223A21] transition"
+                title="Decrease cast size"
+              >
+                -
+              </button>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={castSizeInput}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/[^0-9]/g, "");
+                  setCastSizeInput(raw);
+                  const parsed = Number(raw);
+                  if (raw !== "" && parsed >= 2) {
+                    setCastSize(
+                      Math.min(Math.max(2, allCharacters.length), parsed)
+                    );
+                  }
+                }}
+                onBlur={() => {
+                  const maxAllowed = Math.max(2, allCharacters.length);
+                  const clamped = Math.max(
+                    2,
+                    Math.min(maxAllowed, Number(castSizeInput) || castSize)
+                  );
+                  setCastSize(clamped);
+                  setCastSizeInput(String(clamped));
+                }}
+                className="w-10 rounded bg-[#0c140c] px-1 py-0.5 text-center text-xs text-[#f2efe9] outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const maxAllowed = Math.max(2, allCharacters.length);
+                  const next = Math.min(maxAllowed, castSize + 1);
+                  setCastSize(next);
+                  setCastSizeInput(String(next));
+                }}
+                className="h-5 w-5 rounded bg-[#0c140c] text-center text-xs font-bold text-[#f2efe9] hover:bg-[#223A21] transition"
+                title="Increase cast size"
+              >
+                +
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => assignRandomly(filteredCharacters, tribeCount)}
+              disabled={filteredCharacters.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#C84B22]/50 bg-[#C84B22]/20 px-3 py-1.5 text-xs font-medium text-[#f2efe9] disabled:opacity-40"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#D49B2A]" />
+              Auto-Assign
+            </button>
+            <button
+              type="button"
+              onClick={() => assignRandomly(filteredCharacters, tribeCount)}
+              disabled={filteredCharacters.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/50 bg-[#142214]/70 px-3 py-1.5 text-xs text-[#f2efe9] disabled:opacity-40"
+            >
+              <Shuffle className="h-3.5 w-3.5 text-[#D49B2A]" />
+              Randomize Cast
+            </button>
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/50 bg-[#142214]/70 px-3 py-1.5 text-xs text-[#a7b5a6]"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear All
+            </button>
+          </div>
+        </div>
+
+        {/* Pool Filter & Sort Bar */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <input
+            type="text"
+            value={poolSearch}
+            onChange={(e) => setPoolSearch(e.target.value)}
+            placeholder="Search pool..."
+            className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-40"
+          />
+          <select
+            value={castGroupFilter}
+            onChange={(e) => setCastGroupFilter(e.target.value)}
+            className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
+          >
+            <option value="all">All Castaways</option>
+            {castGroups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name} ({g.memberIds.length})
+              </option>
+            ))}
+          </select>
+          <select
+            value={poolGender}
+            onChange={(e) => setPoolGender(e.target.value)}
+            className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
+          >
+            <option value="all">All Genders</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Non-Binary">Non-Binary</option>
+            <option value="Other">Other</option>
+          </select>
+          <select
+            value={poolSort}
+            onChange={(e) => setPoolSort(e.target.value)}
+            className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
+          >
+            <option value="az">Sort: Name (A–Z)</option>
+            <option value="za">Sort: Name (Z–A)</option>
+            <option value="age-asc">Sort: Age (Youngest)</option>
+            <option value="age-desc">Sort: Age (Oldest)</option>
+            <option value="phy">Sort: Highest Physical</option>
+            <option value="soc">Sort: Highest Social</option>
+            <option value="str">Sort: Highest Strategy</option>
+          </select>
+        </div>
+
+        {pool.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#4B724D]/40 bg-[#0d170e]/50 py-6 text-center text-xs text-[#a7b5a6]">
+            {allCharacters.length === 0
+              ? "No castaways created yet. Create characters in the Characters tab first."
+              : "All castaways have been assigned to tribes."}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3 max-h-80 overflow-y-auto pr-1">
+            {pool.map((c) => (
+              <div
+                key={c.id}
+                draggable
+                onDragStart={() => setDraggedChar(c)}
+                onClick={() => setPreviewChar(c)}
+                className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/75 p-3 text-center cursor-grab active:cursor-grabbing hover:border-[#D49B2A]/60 transition"
+              >
+                <div className="mx-auto mb-2 flex h-16 w-16 items-center justify-center rounded-xl bg-[#223A21] border border-[#D49B2A]/40 overflow-hidden text-sm font-bold text-[#D49B2A]">
+                  {c.image_url ? (
+                    <img
+                      src={c.image_url}
+                      alt={c.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    c.name[0]?.toUpperCase()
+                  )}
+                </div>
+                <p className="text-xs font-semibold text-[#f2efe9] truncate">
+                  {c.name}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Dynamic 2- or 3-Tribe Grid */}
+      <div
+        className={`grid grid-cols-1 gap-4 ${
+          tribeCount === 3 ? "xl:grid-cols-3" : "xl:grid-cols-2"
+        }`}
+      >
+        {activeTribes.map((tribe) => (
+          <div
+            key={tribe.id}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={() => handleDropOnTribe(tribe.id)}
+            className="rounded-2xl border p-4 space-y-3 transition"
+            style={{
+              borderColor: `${tribe.color}88`,
+              background: `linear-gradient(160deg, ${tribe.color}24 0%, rgba(12, 18, 13, 0.9) 100%)`,
+            }}
+          >
+            {/* Tribe Header: Optional Logo + Editable Name + Color Picker */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <label
+                  title="Upload Tribe Logo (Optional)"
+                  className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed bg-[#0a120a]/70 overflow-hidden hover:opacity-80 transition"
+                  style={{ borderColor: tribe.color }}
+                >
+                  {tribe.logoUrl ? (
+                    <img
+                      src={tribe.logoUrl}
+                      alt={tribe.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <ImagePlus
+                      className="h-4 w-4"
+                      style={{ color: tribe.color }}
+                    />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleTribeLogo(tribe.id, e)}
+                    className="hidden"
+                  />
+                </label>
+
+                <input
+                  type="text"
+                  value={tribe.name}
+                  onChange={(e) =>
+                    updateTribe(tribe.id, { name: e.target.value })
+                  }
+                  className="bg-transparent text-sm font-bold focus:outline-none border-b border-transparent focus:border-[#D49B2A]/50 min-w-0 flex-1"
+                  style={{ color: tribe.color }}
+                />
+                <span className="text-xs font-mono text-[#a7b5a6] shrink-0">
+                  ({tribe.members.length})
+                </span>
+              </div>
+
+              {Number(tribeCount) !== 1 && (
+                <div className="flex items-center gap-1 shrink-0">
+                {TRIBE_PALETTE.map((swatch) => {
+                  const usedByOther = activeTribes.some(
+                    (other) =>
+                      other.id !== tribe.id &&
+                      other.color.toLowerCase() === swatch.hex.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={swatch.hex}
+                      type="button"
+                      disabled={usedByOther}
+                      title={
+                        usedByOther
+                          ? `${swatch.name} (used by another tribe)`
+                          : swatch.name
+                      }
+                      onClick={() =>
+                        updateTribe(tribe.id, { color: swatch.hex })
+                      }
+                      className={`h-4 w-4 rounded-full transition ${
+                        tribe.color.toLowerCase() === swatch.hex.toLowerCase()
+                          ? "ring-2 ring-white scale-110"
+                          : usedByOther
+                            ? "opacity-20 cursor-not-allowed"
+                            : "opacity-70 hover:opacity-100"
+                      }`}
+                      style={{ backgroundColor: swatch.hex }}
+                    />
+                  );
+                })}
+                <input
+                  type="color"
+                  value={tribe.color}
+                  onChange={(e) =>
+                    updateTribe(tribe.id, { color: e.target.value })
+                  }
+                  title="Custom Tribe Color"
+                  className="ml-1 h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                />
+                </div>
+              )}
+            </div>
+
+            {tribe.members.length === 0 ? (
+              <div
+                className="rounded-xl border border-dashed py-10 text-center text-xs text-[#a7b5a6]"
+                style={{ borderColor: `${tribe.color}44` }}
+              >
+                Drop contestants here
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {tribe.members.map((m) => (
+                  <div
+                    key={m.id}
+                    draggable
+                    onDragStart={() => setDraggedChar(m)}
+                    onClick={() => setPreviewChar(m)}
+                    className="rounded-xl border p-3 text-center space-y-2 cursor-grab hover:brightness-110 transition"
+                    style={{
+                      borderColor: `${tribe.color}55`,
+                      backgroundColor: `${tribe.color}16`,
+                    }}
+                  >
+                    <div
+                      className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-[#223A21] border overflow-hidden text-sm font-bold text-[#f2efe9]"
+                      style={{ borderColor: `${tribe.color}88` }}
+                    >
+                      {m.image_url ? (
+                        <img
+                          src={m.image_url}
+                          alt={m.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        m.name[0]?.toUpperCase()
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-[#f2efe9] truncate">
+                        {m.name}
+                      </p>
+                      {(m.tags || m.short_desc) && (
+                        <p className="text-[10px] text-[#a7b5a6] truncate">
+                          {m.tags || m.short_desc}
+                        </p>
+                      )}
+                    </div>
+                    <div className="mt-2 grid grid-cols-3 gap-1.5 text-left">
+                      {[
+                        { label: "PHY", value: m.physical, barColor: "#E06D44" },
+                        { label: "SOC", value: m.social, barColor: "#38BDF8" },
+                        { label: "STR", value: m.strategy, barColor: "#D49B2A" },
+                      ].map((stat) => (
+                        <div key={stat.label} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[9px] leading-none">
+                            <span className="font-semibold text-[#a7b5a6]">
+                              {stat.label}
+                            </span>
+                            <span className="font-mono font-bold text-[#f2efe9]">
+                              {stat.value}
+                            </span>
+                          </div>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-black/35">
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{
+                                width: `${Math.min(100, Math.max(0, (stat.value / 10) * 100))}%`,
+                                backgroundColor: stat.barColor,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
       {/* Simulation Formula Weights (Pre-Merge, Merge, FTC) */}
       <div className="torch-glass rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -653,423 +1018,119 @@ export default function SimulationsView({
         </div>
       )}
 
-      {/* Contestants Pool */}
-      <div
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={handleDropOnPool}
-        className="torch-glass rounded-2xl p-4 space-y-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#f2efe9]">
-              Contestants Pool ({pool.length} Available)
-            </p>
-            <p className="text-[11px] text-[#a7b5a6]">
-              Drag contestants into tribes below, or use Auto-Assign / Randomize
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 px-2.5 py-1 text-xs text-[#a7b5a6]">
-              <span>Cast Size</span>
-              <button
-                type="button"
-                onClick={() => {
-                  const next = Math.max(2, castSize - 1);
-                  setCastSize(next);
-                  setCastSizeInput(String(next));
-                }}
-                className="h-5 w-5 rounded bg-[#0c140c] text-center text-xs font-bold text-[#f2efe9] hover:bg-[#223A21] transition"
-                title="Decrease cast size"
-              >
-                -
-              </button>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={castSizeInput}
-                onChange={(e) => {
-                  const raw = e.target.value.replace(/[^0-9]/g, "");
-                  setCastSizeInput(raw);
-                  const parsed = Number(raw);
-                  if (raw !== "" && parsed >= 2) {
-                    setCastSize(
-                      Math.min(Math.max(2, allCharacters.length), parsed)
-                    );
-                  }
-                }}
-                onBlur={() => {
-                  const maxAllowed = Math.max(2, allCharacters.length);
-                  const clamped = Math.max(
-                    2,
-                    Math.min(maxAllowed, Number(castSizeInput) || castSize)
-                  );
-                  setCastSize(clamped);
-                  setCastSizeInput(String(clamped));
-                }}
-                className="w-10 rounded bg-[#0c140c] px-1 py-0.5 text-center text-xs text-[#f2efe9] outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const maxAllowed = Math.max(2, allCharacters.length);
-                  const next = Math.min(maxAllowed, castSize + 1);
-                  setCastSize(next);
-                  setCastSizeInput(String(next));
-                }}
-                className="h-5 w-5 rounded bg-[#0c140c] text-center text-xs font-bold text-[#f2efe9] hover:bg-[#223A21] transition"
-                title="Increase cast size"
-              >
-                +
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => assignRandomly(filteredCharacters, tribeCount)}
-              disabled={filteredCharacters.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#C84B22]/50 bg-[#C84B22]/20 px-3 py-1.5 text-xs font-medium text-[#f2efe9] disabled:opacity-40"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[#D49B2A]" />
-              Auto-Assign
-            </button>
-            <button
-              type="button"
-              onClick={() => assignRandomly(filteredCharacters, tribeCount)}
-              disabled={filteredCharacters.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/50 bg-[#142214]/70 px-3 py-1.5 text-xs text-[#f2efe9] disabled:opacity-40"
-            >
-              <Shuffle className="h-3.5 w-3.5 text-[#D49B2A]" />
-              Randomize Cast
-            </button>
-            <button
-              type="button"
-              onClick={handleClearAll}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/50 bg-[#142214]/70 px-3 py-1.5 text-xs text-[#a7b5a6]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear All
-            </button>
-          </div>
-        </div>
-
-        {/* Pool Filter & Sort Bar */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <input
-            type="text"
-            value={poolSearch}
-            onChange={(e) => setPoolSearch(e.target.value)}
-            placeholder="Search pool..."
-            className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-40"
-          />
-          <select
-            value={castGroupFilter}
-            onChange={(e) => setCastGroupFilter(e.target.value)}
-            className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
-          >
-            <option value="all">All Castaways</option>
-            {castGroups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name} ({g.memberIds.length})
-              </option>
-            ))}
-          </select>
-          <select
-            value={poolGender}
-            onChange={(e) => setPoolGender(e.target.value)}
-            className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
-          >
-            <option value="all">All Genders</option>
-            <option value="Male">Male</option>
-            <option value="Female">Female</option>
-            <option value="Non-Binary">Non-Binary</option>
-            <option value="Other">Other</option>
-          </select>
-          <select
-            value={poolSort}
-            onChange={(e) => setPoolSort(e.target.value)}
-            className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
-          >
-            <option value="az">Sort: Name (A–Z)</option>
-            <option value="za">Sort: Name (Z–A)</option>
-            <option value="age-asc">Sort: Age (Youngest)</option>
-            <option value="age-desc">Sort: Age (Oldest)</option>
-            <option value="phy">Sort: Highest Physical</option>
-            <option value="soc">Sort: Highest Social</option>
-            <option value="str">Sort: Highest Strategy</option>
-          </select>
-        </div>
-
-        {pool.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#4B724D]/40 bg-[#0d170e]/50 py-6 text-center text-xs text-[#a7b5a6]">
-            {allCharacters.length === 0
-              ? "No castaways created yet. Create characters in the Characters tab first."
-              : "All castaways have been assigned to tribes."}
-          </div>
-        ) : (
-          <div className="flex gap-2.5 overflow-x-auto pb-1">
-            {pool.map((c) => (
-              <div
-                key={c.id}
-                draggable
-                onDragStart={() => setDraggedChar(c)}
-                onClick={() => setPreviewChar(c)}
-                className="shrink-0 w-20 rounded-xl border border-[#4B724D]/45 bg-[#142214]/75 p-2 text-center cursor-grab active:cursor-grabbing hover:border-[#D49B2A]/60 transition"
-              >
-                <div className="mx-auto mb-1 flex h-10 w-10 items-center justify-center rounded-lg bg-[#223A21] border border-[#D49B2A]/40 overflow-hidden text-xs font-bold text-[#D49B2A]">
-                  {c.image_url ? (
-                    <img
-                      src={c.image_url}
-                      alt={c.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    c.name[0]?.toUpperCase()
-                  )}
-                </div>
-                <p className="text-[11px] font-medium text-[#f2efe9] truncate">
-                  {c.name}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Dynamic 2- or 3-Tribe Grid */}
-      <div
-        className={`grid grid-cols-1 gap-4 ${
-          tribeCount === 3 ? "xl:grid-cols-3" : "xl:grid-cols-2"
-        }`}
-      >
-        {activeTribes.map((tribe) => (
-          <div
-            key={tribe.id}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={() => handleDropOnTribe(tribe.id)}
-            className="rounded-2xl border p-4 space-y-3 transition"
-            style={{
-              borderColor: `${tribe.color}88`,
-              background: `linear-gradient(160deg, ${tribe.color}24 0%, rgba(12, 18, 13, 0.9) 100%)`,
-            }}
-          >
-            {/* Tribe Header: Optional Logo + Editable Name + Color Picker */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <label
-                  title="Upload Tribe Logo (Optional)"
-                  className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed bg-[#0a120a]/70 overflow-hidden hover:opacity-80 transition"
-                  style={{ borderColor: tribe.color }}
-                >
-                  {tribe.logoUrl ? (
-                    <img
-                      src={tribe.logoUrl}
-                      alt={tribe.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <ImagePlus
-                      className="h-4 w-4"
-                      style={{ color: tribe.color }}
-                    />
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleTribeLogo(tribe.id, e)}
-                    className="hidden"
-                  />
-                </label>
-
-                <input
-                  type="text"
-                  value={tribe.name}
-                  onChange={(e) =>
-                    updateTribe(tribe.id, { name: e.target.value })
-                  }
-                  className="bg-transparent text-sm font-bold focus:outline-none border-b border-transparent focus:border-[#D49B2A]/50 min-w-0 flex-1"
-                  style={{ color: tribe.color }}
-                />
-                <span className="text-xs font-mono text-[#a7b5a6] shrink-0">
-                  ({tribe.members.length})
-                </span>
-              </div>
-
-              {Number(tribeCount) !== 1 && (
-                <div className="flex items-center gap-1 shrink-0">
-                {TRIBE_PALETTE.map((swatch) => {
-                  const usedByOther = activeTribes.some(
-                    (other) =>
-                      other.id !== tribe.id &&
-                      other.color.toLowerCase() === swatch.hex.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={swatch.hex}
-                      type="button"
-                      disabled={usedByOther}
-                      title={
-                        usedByOther
-                          ? `${swatch.name} (used by another tribe)`
-                          : swatch.name
-                      }
-                      onClick={() =>
-                        updateTribe(tribe.id, { color: swatch.hex })
-                      }
-                      className={`h-4 w-4 rounded-full transition ${
-                        tribe.color.toLowerCase() === swatch.hex.toLowerCase()
-                          ? "ring-2 ring-white scale-110"
-                          : usedByOther
-                            ? "opacity-20 cursor-not-allowed"
-                            : "opacity-70 hover:opacity-100"
-                      }`}
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                  );
-                })}
-                <input
-                  type="color"
-                  value={tribe.color}
-                  onChange={(e) =>
-                    updateTribe(tribe.id, { color: e.target.value })
-                  }
-                  title="Custom Tribe Color"
-                  className="ml-1 h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
-                />
-                </div>
-              )}
-            </div>
-
-            {tribe.members.length === 0 ? (
-              <div
-                className="rounded-xl border border-dashed py-10 text-center text-xs text-[#a7b5a6]"
-                style={{ borderColor: `${tribe.color}44` }}
-              >
-                Drop contestants here
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {tribe.members.map((m) => (
-                  <div
-                    key={m.id}
-                    draggable
-                    onDragStart={() => setDraggedChar(m)}
-                    onClick={() => setPreviewChar(m)}
-                    className="rounded-xl border p-3 text-center space-y-2 cursor-grab hover:brightness-110 transition"
-                    style={{
-                      borderColor: `${tribe.color}55`,
-                      backgroundColor: `${tribe.color}16`,
-                    }}
-                  >
-                    <div
-                      className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-[#223A21] border overflow-hidden text-sm font-bold text-[#f2efe9]"
-                      style={{ borderColor: `${tribe.color}88` }}
-                    >
-                      {m.image_url ? (
-                        <img
-                          src={m.image_url}
-                          alt={m.name}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        m.name[0]?.toUpperCase()
-                      )}
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#f2efe9] truncate">
-                        {m.name}
-                      </p>
-                      {(m.tags || m.short_desc) && (
-                        <p className="text-[10px] text-[#a7b5a6] truncate">
-                          {m.tags || m.short_desc}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex justify-center gap-1.5 text-[9px] font-mono text-[#c4cfc3]">
-                      <span className="rounded bg-[#142214] px-1.5 py-0.5 text-[#D49B2A]">
-                        P:{m.physical}
-                      </span>
-                      <span className="rounded bg-[#142214] px-1.5 py-0.5 text-[#8fb891]">
-                        S:{m.social}
-                      </span>
-                      <span className="rounded bg-[#142214] px-1.5 py-0.5 text-[#C84B22]">
-                        ST:{m.strategy}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
       {/* Contestant Stats Preview */}
       {previewChar && (
-        <div className="torch-glass rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#D49B2A]">
-              Contestant Stats Preview
-            </p>
-            <button
-              type="button"
-              onClick={() => setPreviewChar(null)}
-              className="text-xs text-[#a7b5a6] hover:text-[#f2efe9]"
-            >
-              Close
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-            <div className="md:col-span-4 flex items-center gap-3.5">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#223A21] border-2 border-[#D49B2A] overflow-hidden text-lg font-bold text-[#D49B2A]">
-                {previewChar.image_url ? (
-                  <img
-                    src={previewChar.image_url}
-                    alt={previewChar.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  previewChar.name[0]?.toUpperCase()
-                )}
-              </div>
-              <div>
-                <p className="text-sm font-bold text-[#f2efe9]">
-                  {previewChar.name}
-                </p>
-                <p className="text-xs text-[#a7b5a6]">
-                  {previewChar.short_desc || "Custom Castaway"}
-                </p>
-                {previewChar.tags && (
-                  <span className="inline-block mt-1 rounded-full border border-[#4B724D]/50 bg-[#142214]/80 px-2 py-0.5 text-[10px] text-[#D49B2A]">
-                    {previewChar.tags}
-                  </span>
-                )}
-              </div>
+        <div
+          onClick={() => setPreviewChar(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: "480px" }}
+            className="w-full rounded-2xl border border-[#4B724D]/50 bg-[#0d170e] p-6 space-y-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#4B724D]/30 pb-3">
+              <h3 className="text-base font-bold text-[#f2efe9]">
+                Contestant Preview
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPreviewChar(null)}
+                className="text-sm text-[#a7b5a6] hover:text-[#f2efe9] transition"
+              >
+                ✕
+              </button>
             </div>
-
-            <div className="md:col-span-4 space-y-2 text-[11px] font-mono">
-              {[
-                { label: "Physical", val: previewChar.physical, color: "bg-[#D49B2A]" },
-                { label: "Social", val: previewChar.social, color: "bg-[#4B724D]" },
-                { label: "Strategy", val: previewChar.strategy, color: "bg-[#C84B22]" },
-              ].map((s) => (
-                <div key={s.label} className="space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-[#a7b5a6]">{s.label}</span>
-                    <span className="text-[#f2efe9] font-bold">{s.val}/10</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-[#0a120a] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${s.color}`}
-                      style={{ width: `${s.val * 10}%` }}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+              <div className="sm:col-span-5 flex flex-col items-center text-center space-y-3">
+                <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-[#223A21] border-2 border-[#D49B2A] overflow-hidden text-2xl font-bold text-[#D49B2A]">
+                  {previewChar.image_url ? (
+                    <img
+                      src={previewChar.image_url}
+                      alt={previewChar.name}
+                      className="h-full w-full object-cover"
                     />
-                  </div>
+                  ) : (
+                    previewChar.name[0]?.toUpperCase()
+                  )}
                 </div>
-              ))}
+                <div>
+                  <p className="text-base font-bold text-[#f2efe9]">
+                    {previewChar.name}
+                  </p>
+                  <p className="text-xs text-[#a7b5a6]">
+                    {previewChar.short_desc || "Castaway"}
+                  </p>
+                  {previewChar.tags && (
+                    <span className="mt-1.5 inline-block rounded-full border border-[#D49B2A]/40 bg-[#223A21] px-2.5 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
+                      {previewChar.tags}
+                    </span>
+                  )}
+                </div>
+                <div className="w-full space-y-2 pt-1 text-left">
+                  {[
+                    { label: "Physical", value: previewChar.physical, color: "bg-[#D49B2A]" },
+                    { label: "Social", value: previewChar.social, color: "bg-[#4B724D]" },
+                    { label: "Strategy", value: previewChar.strategy, color: "bg-[#C84B22]" },
+                  ].map((st) => (
+                    <div key={st.label}>
+                      <div className="flex justify-between text-[11px] mb-1">
+                        <span className="text-[#a7b5a6]">{st.label}</span>
+                        <span className="font-bold text-[#f2efe9]">{st.value}/10</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-[#142214] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${st.color}`}
+                          style={{ width: `${st.value * 10}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="sm:col-span-7 space-y-4">
+                <div className="rounded-xl border border-[#4B724D]/30 bg-[#142214]/60 p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#D49B2A] mb-1">
+                    Personality
+                  </p>
+                  <p className="text-xs text-[#b7c4b6] italic leading-relaxed">
+                    {previewChar.personality
+                      ? `"${previewChar.personality}"`
+                      : "No personality description added."}
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  {[
+                    { label: "Age", value: previewChar.age ? String(previewChar.age) : "—" },
+                    { label: "Gender", value: previewChar.gender || "—" },
+                    { label: "Ethnicity", value: previewChar.ethnicity || "—" },
+                    { label: "Nationality", value: previewChar.nationality || "—" },
+                    { label: "Sexuality", value: previewChar.sexuality || "—" },
+                    { label: "Hometown", value: previewChar.hometown || "—" },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-xl border border-[#4B724D]/25 bg-[#142214]/45 px-3 py-2"
+                    >
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-[#a7b5a6]">
+                        {item.label}
+                      </p>
+                      <p className="text-xs font-medium text-[#f2efe9] truncate">
+                        {item.value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-
-            <div className="md:col-span-4 text-xs text-[#b7c4b6] italic">
-              {previewChar.personality
-                ? `"${previewChar.personality}"`
-                : "No personality description added."}
+            <div className="flex justify-end border-t border-[#4B724D]/30 pt-4">
+              <button
+                type="button"
+                onClick={() => setPreviewChar(null)}
+                className="rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-5 py-2 text-xs font-bold text-white transition"
+              >
+                Done
+              </button>
             </div>
           </div>
         </div>

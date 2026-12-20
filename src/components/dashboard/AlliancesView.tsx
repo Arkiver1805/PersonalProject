@@ -11,6 +11,9 @@ interface FormedAlliance {
   founderName: string;
   stage: string;
   memberNames: string[];
+  memberIds?: string[];
+  includeInSeason?: boolean;
+  simResult?: { roundsLasted: number; events: string[] };
   stability: number;
   longevity: string;
   likelyFlipper: string;
@@ -30,6 +33,57 @@ const REL_SCORE: Record<string, number> = {
   rival: -30,
   "arch-nemesis": -40,
 };
+
+const PIE_COLORS = [
+  "#D49B2A",
+  "#C84B22",
+  "#38BDF8",
+  "#34D399",
+  "#A78BFA",
+  "#F472B6",
+];
+
+function FlipRiskPieChart({
+  members,
+}: {
+  members: Array<{ name: string; weight: number }>;
+}) {
+  const total = members.reduce((s, m) => s + m.weight, 0) || 1;
+  let acc = 0;
+  const segments = members.map((m, i) => {
+    const pct = Math.round((m.weight / total) * 100);
+    const start = acc;
+    acc += (m.weight / total) * 360;
+    const color = PIE_COLORS[i % PIE_COLORS.length];
+    return { ...m, pct, start, end: acc, color };
+  });
+  const gradient = segments
+    .map((s) => `${s.color} ${s.start.toFixed(1)}deg ${s.end.toFixed(1)}deg`)
+    .join(", ");
+
+  return (
+    <div className="flex items-center gap-3 pt-1">
+      <div
+        className="h-14 w-14 rounded-full shrink-0 border border-white/15 relative"
+        style={{ background: `conic-gradient(${gradient})` }}
+      >
+        <div className="absolute inset-2.5 rounded-full bg-[#142214]" />
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] min-w-0">
+        {segments.map((s) => (
+          <div key={s.name} className="flex items-center gap-1.5 truncate">
+            <span
+              className="h-2 w-2 rounded-full shrink-0"
+              style={{ backgroundColor: s.color }}
+            />
+            <span className="text-[#c4cfc3] truncate">{s.name.split(" ")[0]}</span>
+            <span className="font-mono font-bold text-[#f2efe9]">{s.pct}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function analyzeAlliance(members: CharacterRecord[]) {
   if (members.length < 2) {
@@ -86,6 +140,10 @@ function analyzeAlliance(members: CharacterRecord[]) {
 
 export default function AlliancesView() {
   const [characters, setCharacters] = useState<CharacterRecord[]>([]);
+  const [castGroups, setCastGroups] = useState<
+    Array<{ id: string; name: string; memberIds: string[] }>
+  >([]);
+  const [selectedCastGroupId, setSelectedCastGroupId] = useState<string>("all");
   const [allianceName, setAllianceName] = useState("");
   const [allianceType, setAllianceType] = useState("Alliance");
   const [founderId, setFounderId] = useState("");
@@ -98,6 +156,8 @@ export default function AlliancesView() {
     try {
       const saved = localStorage.getItem("simvivor_alliances");
       if (saved) setAlliances(JSON.parse(saved));
+      const savedGroups = localStorage.getItem("simvivor_cast_groups");
+      if (savedGroups) setCastGroups(JSON.parse(savedGroups));
     } catch {
       // ignore
     }
@@ -144,6 +204,8 @@ export default function AlliancesView() {
       founderName: founder.name,
       stage,
       memberNames: selectedMembers.map((m) => m.name),
+      memberIds: selectedIds,
+      includeInSeason: true,
       stability: insights.stability,
       longevity: insights.longevity,
       likelyFlipper: insights.likelyFlipper,
@@ -170,9 +232,13 @@ export default function AlliancesView() {
     }
   }
 
-  const filteredChars = characters.filter((c) =>
-    c.name.toLowerCase().includes(search.toLowerCase())
-  );
+  const activeGroup = castGroups.find((g) => g.id === selectedCastGroupId);
+  const filteredChars = characters.filter((c) => {
+    const matchesSearch = c.name.toLowerCase().includes(search.toLowerCase());
+    const matchesGroup =
+      !activeGroup || activeGroup.memberIds.includes(c.id);
+    return matchesSearch && matchesGroup;
+  });
 
   return (
     <div className="space-y-5">
@@ -186,7 +252,7 @@ export default function AlliancesView() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* Left: Config + Live Insights */}
         <div className="xl:col-span-4 torch-glass rounded-2xl p-5 space-y-4">
           <div>
@@ -308,13 +374,183 @@ export default function AlliancesView() {
           </button>
         </div>
 
+        {/* Right: Current Alliances */}
+        <div className="xl:col-span-8 w-full h-full min-h-[420px] torch-glass rounded-2xl p-5 space-y-3 flex flex-col">
+        <p className="text-sm font-bold text-[#f2efe9]">
+          Current Alliances ({alliances.length})
+        </p>
+        {alliances.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#4B724D]/40 py-14 text-center text-xs text-[#a7b5a6]">
+            No alliances formed yet. Select 2+ castaways below and click &ldquo;Form Alliance&rdquo; to simulate one.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {alliances.map((a) => (
+              <div
+                key={a.id}
+                className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/70 p-4 flex items-start justify-between gap-3"
+              >
+                <div className="space-y-1.5 text-xs flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-[#f2efe9]">{a.name}</p>
+                    <span className="rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
+                      {a.type || "Alliance"}
+                    </span>
+                  </div>
+                  <p className="text-[#a7b5a6]">
+                    Founder: {a.founderName} · {a.stage} ·{" "}
+                    {a.memberNames.join(", ")}
+                  </p>
+                  <p className="text-[11px] text-[#D49B2A]">
+                    Stability: {a.stability}% · {a.longevity}
+                  </p>
+                  <p className="text-[11px] text-[#C84B22]">
+                    Most Likely to Flip: {a.likelyFlipper}
+                  </p>
+                  <FlipRiskPieChart
+                    members={a.memberNames.map((name) => {
+                      const char = characters.find((c) => c.name === name);
+                      const weight = char
+                        ? Math.max(1, char.strategy - char.social + 10)
+                        : name === a.likelyFlipper
+                          ? 14
+                          : 8;
+                      return { name, weight };
+                    })}
+                  />
+                  <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const events: string[] = [];
+                        let intact = true;
+                        let round = 0;
+                        const flipChanceBase = Math.max(
+                          0.08,
+                          (100 - a.stability) / 100
+                        );
+                        while (intact && round < 12) {
+                          round++;
+                          const roll = Math.random();
+                          if (roll < flipChanceBase * (0.6 + round * 0.12)) {
+                            intact = false;
+                            events.push(
+                              `Tribal ${round}: ${a.likelyFlipper} flips — "${a.name}" crumbles!`
+                            );
+                          } else {
+                            events.push(
+                              `Tribal ${round}: "${a.name}" holds together and votes as a bloc.`
+                            );
+                          }
+                        }
+                        if (intact) {
+                          events.push(
+                            `Endgame: "${a.name}" survived all 12 Tribals intact!`
+                          );
+                        }
+                        setAlliances((prev) => {
+                          const next = prev.map((item) =>
+                            item.id === a.id
+                              ? {
+                                  ...item,
+                                  simResult: { roundsLasted: round, events },
+                                }
+                              : item
+                          );
+                          localStorage.setItem(
+                            "simvivor_alliances",
+                            JSON.stringify(next)
+                          );
+                          return next;
+                        });
+                      }}
+                      className="rounded-lg border border-[#D49B2A]/50 bg-[#D49B2A]/15 hover:bg-[#D49B2A]/25 px-2.5 py-1 text-[11px] font-semibold text-[#f2ca68] transition"
+                    >
+                      Simulate Longevity
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlliances((prev) => {
+                          const next = prev.map((item) =>
+                            item.id === a.id
+                              ? {
+                                  ...item,
+                                  includeInSeason: !(
+                                    item.includeInSeason ?? true
+                                  ),
+                                }
+                              : item
+                          );
+                          localStorage.setItem(
+                            "simvivor_alliances",
+                            JSON.stringify(next)
+                          );
+                          return next;
+                        });
+                      }}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        (a.includeInSeason ?? true)
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-white/15 bg-white/5 text-[#a7b5a6]"
+                      }`}
+                    >
+                      {(a.includeInSeason ?? true)
+                        ? "Use in Season: ON"
+                        : "Use in Season: OFF"}
+                    </button>
+                  </div>
+                  {a.simResult && (
+                    <div className="mt-2 rounded-lg border border-[#4B724D]/35 bg-[#0d170e]/70 p-2.5 space-y-1">
+                      <p className="text-[11px] font-bold text-[#f2efe9]">
+                        Lasted {a.simResult.roundsLasted} Tribal
+                        {a.simResult.roundsLasted === 1 ? "" : "s"}
+                      </p>
+                      <ul className="space-y-0.5 text-[10px] text-[#c4cfc3] max-h-28 overflow-y-auto">
+                        {a.simResult.events.map((ev, idx) => (
+                          <li key={idx}>{ev}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteAlliance(a.id)}
+                  title="Disband Alliance"
+                  className="rounded-lg p-1.5 text-[#a7b5a6] hover:text-[#C84B22] transition"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      </div>
+
         {/* Right: Select Alliance Members */}
         <div className="xl:col-span-8 torch-glass rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-bold text-[#f2efe9]">
               Select Alliance Members ({selectedMembers.length} / 6)
             </p>
-            <div className="relative w-56">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {castGroups.length > 0 && (
+                <select
+                  value={selectedCastGroupId}
+                  onChange={(e) => setSelectedCastGroupId(e.target.value)}
+                  className="torch-input rounded-xl px-3 py-1.5 text-xs text-[#f2efe9]"
+                >
+                  <option value="all">All Cast Groups</option>
+                  {castGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name} ({g.memberIds.length})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="relative w-56">
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#7c8e7b]" />
               <input
                 type="text"
@@ -323,6 +559,7 @@ export default function AlliancesView() {
                 placeholder="Search contestants..."
                 className="torch-input w-full rounded-xl pl-8 pr-3 py-1.5 text-xs text-[#f2efe9]"
               />
+              </div>
             </div>
           </div>
 
@@ -331,7 +568,7 @@ export default function AlliancesView() {
               No castaways available. Create characters first to form alliances.
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {filteredChars.map((c) => {
                 const isSelected = selectedIds.includes(c.id);
                 return (
@@ -378,53 +615,6 @@ export default function AlliancesView() {
             </div>
           )}
         </div>
-      </div>
-
-      {/* Current Alliances */}
-      <div className="torch-glass rounded-2xl p-5 space-y-3">
-        <p className="text-sm font-bold text-[#f2efe9]">
-          Current Alliances ({alliances.length})
-        </p>
-        {alliances.length === 0 ? (
-          <p className="text-xs text-[#a7b5a6]">No alliances formed yet.</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {alliances.map((a) => (
-              <div
-                key={a.id}
-                className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/70 p-4 flex items-start justify-between gap-3"
-              >
-                <div className="space-y-1 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-bold text-[#f2efe9]">{a.name}</p>
-                    <span className="rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
-                      {a.type || "Alliance"}
-                    </span>
-                  </div>
-                  <p className="text-[#a7b5a6]">
-                    Founder: {a.founderName} · {a.stage} ·{" "}
-                    {a.memberNames.join(", ")}
-                  </p>
-                  <p className="text-[11px] text-[#D49B2A]">
-                    Stability: {a.stability}% · {a.longevity}
-                  </p>
-                  <p className="text-[11px] text-[#C84B22]">
-                    Most Likely to Flip: {a.likelyFlipper}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteAlliance(a.id)}
-                  title="Disband Alliance"
-                  className="rounded-lg p-1.5 text-[#a7b5a6] hover:text-[#C84B22] transition"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
 }
