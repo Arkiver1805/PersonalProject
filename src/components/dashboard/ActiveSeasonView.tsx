@@ -58,9 +58,18 @@ export default function ActiveSeasonView({
   });
   const [isMerged, setIsMerged] = useState(false);
   const [eliminated, setEliminated] = useState<
-    { char: CharacterRecord; day: number; tribeName: string }[]
+    {
+      char: CharacterRecord;
+      day: number;
+      tribeName: string;
+      voteCount?: string;
+      reasonTag?: string;
+    }[]
   >([]);
   const [logs, setLogs] = useState<string[]>([]);
+  const [logFilter, setLogFilter] = useState<
+    "all" | "challenges" | "alliances" | "tribal" | "idols"
+  >("all");
   const [conversations, setConversations] = useState<
     Array<{
       id: string;
@@ -84,6 +93,13 @@ export default function ActiveSeasonView({
 
   // Per-round Director Tools state
   const [showDirectorTools, setShowDirectorTools] = useState(false);
+  const [selectedLikelyTarget, setSelectedLikelyTarget] = useState<{
+    voter: CharacterRecord;
+    target: CharacterRecord;
+    targetThreat: number;
+    relLabel: string;
+    sharedAlliance: boolean;
+  } | null>(null);
   const [directorTab, setDirectorTab] = useState<
     "stats" | "alliances" | "relationships" | "advantages" | "swap" | "returnee"
   >("stats");
@@ -91,6 +107,28 @@ export default function ActiveSeasonView({
   const [returneeTribeId, setReturneeTribeId] = useState<number | "">("");
   const [swapTribeCount, setSwapTribeCount] = useState<2 | 3>(2);
   const [finalCount, setFinalCount] = useState<2 | 3>(3);
+  const [tribeColorMap, setTribeColorMap] = useState<Record<string, string>>(
+    () => {
+      const map: Record<string, string> = {};
+      setup?.tribes.forEach((t) => {
+        if (t.name && t.color) map[t.name] = t.color;
+      });
+      return map;
+    }
+  );
+  useEffect(() => {
+    setTribeColorMap((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      tribes.forEach((t) => {
+        if (t.name && t.color && next[t.name] !== t.color) {
+          next[t.name] = t.color;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [tribes]);
   const [tribeHistory, setTribeHistory] = useState<Record<string, string[]>>(
     () => {
       if (!setup) return {};
@@ -1019,6 +1057,22 @@ export default function ActiveSeasonView({
       currentTribes[Math.floor(Math.random() * currentTribes.length)];
     let immuneId: string | null = null;
 
+    const CHALLENGE_POOL = [
+      "Balanced",
+      "Physical",
+      "Endurance",
+      "Puzzle",
+      "Strategy",
+      "Social",
+      "Memory",
+      "Multi-Part (Physical + Puzzle)",
+      "Multi-Part (Endurance + Strategy)",
+      "Multi-Part (Social + Physical)",
+    ];
+    const activeChallenge =
+      roundChallenge === "Random"
+        ? CHALLENGE_POOL[Math.floor(Math.random() * CHALLENGE_POOL.length)]
+        : roundChallenge;
     if (mergedNow) {
       const overrideChar =
         immunityOverride !== "auto"
@@ -1028,15 +1082,15 @@ export default function ActiveSeasonView({
         overrideChar ??
         [...targetTribe.members].sort((a, b) => {
           const getStat = (m: CharacterRecord) => {
-            if (roundChallenge === "Multi-Part (Physical + Puzzle)")
+            if (activeChallenge === "Multi-Part (Physical + Puzzle)")
               return m.physical * 0.8 + m.strategy * 0.8;
-            if (roundChallenge === "Multi-Part (Endurance + Strategy)")
+            if (activeChallenge === "Multi-Part (Endurance + Strategy)")
               return m.physical * 0.7 + m.strategy * 0.9;
-            if (roundChallenge === "Multi-Part (Social + Physical)")
+            if (activeChallenge === "Multi-Part (Social + Physical)")
               return m.social * 0.8 + m.physical * 0.8;
             if (
-              roundChallenge.includes("Physical") ||
-              roundChallenge.includes("Endurance")
+              activeChallenge.includes("Physical") ||
+              activeChallenge.includes("Endurance")
             )
               return m.physical * 1.4;
             if (
@@ -1872,9 +1926,12 @@ export default function ActiveSeasonView({
         (a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)
       );
       const placements: Record<string, { rank: 1 | 2 | 3; votes: number }> = {};
+      const runnerUpTie =
+        ranked.length === 3 &&
+        (counts[ranked[1].id] || 0) === (counts[ranked[2].id] || 0);
       ranked.forEach((f, i) => {
         placements[f.id] = {
-          rank: (i + 1) as 1 | 2 | 3,
+          rank: (i === 2 && runnerUpTie ? 2 : i + 1) as 1 | 2 | 3,
           votes: counts[f.id] || 0,
         };
       });
@@ -1925,8 +1982,9 @@ export default function ActiveSeasonView({
       reveal.targetTribeName === "Merged Tribe" ||
       isMerged ||
       remaining.length <= setup.mergeAt;
-    const jurorNum =
-      eliminated.filter((e) => e.tribeName === "Merged Tribe").length + 1;
+    const totalCast = remaining.length + eliminated.length;
+    const preMergeBoots = Math.max(0, totalCast - setup.mergeAt);
+    const jurorNum = Math.max(1, eliminated.length - preMergeBoots + 1);
     const jurorSuffix =
       jurorNum % 10 === 1 && jurorNum % 100 !== 11
         ? "st"
@@ -2612,6 +2670,8 @@ export default function ActiveSeasonView({
                   <th className="py-2 pr-3">Status</th>
                   <th className="py-2 pr-4 w-36">Win Equity</th>
                   <th className="py-2 pr-4 w-36">Threat</th>
+                  <th className="py-2 pr-3 text-center">Correct Votes</th>
+                  <th className="py-2 pr-3 text-center">Votes Received</th>
                   <th className="py-2">Likely Target</th>
                 </tr>
               </thead>
@@ -2737,6 +2797,22 @@ export default function ActiveSeasonView({
                       resume,
                       status,
                       likelyTarget,
+                      correctVotes: votingHistory.filter(
+                        (h) =>
+                          h.tribeName !== "Finale" &&
+                          h.eliminatedId !== "none" &&
+                          h.votesByVoter[m.id] === h.eliminatedName
+                      ).length,
+                      votesReceived: votingHistory.reduce(
+                        (sum, h) =>
+                          h.tribeName === "Finale"
+                            ? sum
+                            : sum +
+                              Object.values(h.votesByVoter).filter(
+                                (v) => v === m.name
+                              ).length,
+                        0
+                      ),
                     };
                   })
                   .sort((a, b) => b.winEquity - a.winEquity)
@@ -2750,6 +2826,8 @@ export default function ActiveSeasonView({
                         resume,
                         status,
                         likelyTarget,
+                        correctVotes,
+                        votesReceived,
                       },
                       idx
                     ) => (
@@ -2826,9 +2904,46 @@ export default function ActiveSeasonView({
                             </p>
                           )}
                         </td>
+                        <td className="py-2 pr-3 text-center font-mono text-[11px] font-semibold text-[#8fb891]">
+                          {correctVotes}
+                        </td>
+                        <td className="py-2 pr-3 text-center font-mono text-[11px] font-semibold text-[#C84B22]">
+                          {votesReceived}
+                        </td>
                         <td className="py-2 text-[11px] text-[#c4cfc3]">
                           {likelyTarget ? (
-                            <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const targetThreat =
+                                  likelyTarget.physical * 0.4 +
+                                  likelyTarget.strategy * 0.35 +
+                                  (resumeScores[likelyTarget.id] || 0);
+                                const mutual =
+                                  relationships[
+                                    [m.id, likelyTarget.id].sort().join("::")
+                                  ];
+                                const oneSided =
+                                  relationships[
+                                    `${m.id}::${likelyTarget.id}::one`
+                                  ];
+                                const relLabel =
+                                  oneSided || mutual || "Neutral";
+                                const sharedAlliance = alliances.some(
+                                  (al) =>
+                                    al.members.includes(m.id) &&
+                                    al.members.includes(likelyTarget.id)
+                                );
+                                setSelectedLikelyTarget({
+                                  voter: m,
+                                  target: likelyTarget,
+                                  targetThreat,
+                                  relLabel,
+                                  sharedAlliance,
+                                });
+                              }}
+                              className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 -ml-1.5 hover:bg-white/10 transition text-left cursor-pointer"
+                            >
                               <div className="h-5 w-5 rounded-full overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-[9px] font-bold shrink-0">
                                 {likelyTarget.image_url ? (
                                   // eslint-disable-next-line @next/next/no-img-element
@@ -2841,8 +2956,10 @@ export default function ActiveSeasonView({
                                   likelyTarget.name[0]?.toUpperCase()
                                 )}
                               </div>
-                              <span>{likelyTarget.name}</span>
-                            </div>
+                              <span className="underline decoration-white/20 underline-offset-2">
+                                {likelyTarget.name}
+                              </span>
+                            </button>
                           ) : (
                             "—"
                           )}
@@ -2852,6 +2969,156 @@ export default function ActiveSeasonView({
                   )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {selectedLikelyTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setSelectedLikelyTarget(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#4B724D]/60 bg-[#111b12] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#D49B2A]">
+                Likely Target Breakdown
+              </p>
+              <button
+                type="button"
+                onClick={() => setSelectedLikelyTarget(null)}
+                className="rounded-lg border border-white/15 px-2 py-0.5 text-xs text-[#b7c4b6] hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#4B724D]/40 bg-[#142214]/70 p-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="h-9 w-9 rounded-full overflow-hidden bg-[#142214] border border-white/20 flex items-center justify-center text-xs font-bold shrink-0">
+                  {selectedLikelyTarget.voter.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={selectedLikelyTarget.voter.image_url}
+                      alt={selectedLikelyTarget.voter.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    selectedLikelyTarget.voter.name[0]?.toUpperCase()
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                    Voter
+                  </p>
+                  <p className="text-xs font-semibold text-[#f2efe9] truncate">
+                    {selectedLikelyTarget.voter.name}
+                  </p>
+                </div>
+              </div>
+
+              <span className="text-[#D49B2A] font-bold text-sm shrink-0">
+                &rarr;
+              </span>
+
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="h-9 w-9 rounded-full overflow-hidden bg-[#142214] border border-[#C84B22]/70 flex items-center justify-center text-xs font-bold shrink-0">
+                  {selectedLikelyTarget.target.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={selectedLikelyTarget.target.image_url}
+                      alt={selectedLikelyTarget.target.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    selectedLikelyTarget.target.name[0]?.toUpperCase()
+                  )}
+                </div>
+                <div className="min-w-0 text-right">
+                  <p className="text-[10px] uppercase tracking-wider text-[#C84B22]">
+                    Target
+                  </p>
+                  <p className="text-xs font-semibold text-[#f2efe9] truncate">
+                    {selectedLikelyTarget.target.name}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                <p className="text-[9px] uppercase text-[#a7b5a6]">PHY</p>
+                <p className="font-mono text-xs font-bold text-[#f2efe9]">
+                  {selectedLikelyTarget.target.physical}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                <p className="text-[9px] uppercase text-[#a7b5a6]">SOC</p>
+                <p className="font-mono text-xs font-bold text-[#f2efe9]">
+                  {selectedLikelyTarget.target.social}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                <p className="text-[9px] uppercase text-[#a7b5a6]">STR</p>
+                <p className="font-mono text-xs font-bold text-[#f2efe9]">
+                  {selectedLikelyTarget.target.strategy}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                <p className="text-[9px] uppercase text-[#a7b5a6]">Resume</p>
+                <p className="font-mono text-xs font-bold text-[#D49B2A]">
+                  +{(resumeScores[selectedLikelyTarget.target.id] || 0).toFixed(1)}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[#a7b5a6]">Target Threat Score:</span>
+                <span className="font-mono font-semibold text-[#D49B2A]">
+                  {selectedLikelyTarget.targetThreat.toFixed(1)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#a7b5a6]">Relationship:</span>
+                <span className="font-semibold text-[#f2efe9]">
+                  {selectedLikelyTarget.relLabel}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#a7b5a6]">Shared Alliance:</span>
+                <span className="font-semibold text-[#f2efe9]">
+                  {selectedLikelyTarget.sharedAlliance ? "Yes" : "No"}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#D49B2A]/25 bg-[#D49B2A]/10 p-3 text-[11px] text-[#e7e1d5] leading-relaxed">
+              <span className="font-semibold text-[#D49B2A]">Why target: </span>
+              {[
+                selectedLikelyTarget.targetThreat >= 7 &&
+                  `High threat (${selectedLikelyTarget.targetThreat.toFixed(1)})`,
+                !selectedLikelyTarget.sharedAlliance && "Outside alliance",
+                [
+                  "Rival",
+                  "Bitter Rival",
+                  "Target",
+                  "Distrust",
+                  "Betrayed",
+                  "Annoyed By",
+                  "Blood Feud",
+                  "Nemesis",
+                  "Arch-Nemesis",
+                ].includes(selectedLikelyTarget.relLabel) &&
+                  `Negative bond (${selectedLikelyTarget.relLabel})`,
+                (resumeScores[selectedLikelyTarget.target.id] || 0) >= 2 &&
+                  "Strong jury resume",
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Highest strategic threat among available targets."}
+            </div>
           </div>
         </div>
       )}
@@ -2917,6 +3184,7 @@ export default function ActiveSeasonView({
               className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <option value="Balanced">Balanced</option>
+              <option value="Random">Random (Mystery)</option>
               <optgroup label="Single-Focus Challenges">
                 <option value="Physical">Physical</option>
                 <option value="Endurance">Endurance</option>
@@ -4152,11 +4420,25 @@ export default function ActiveSeasonView({
 
               {directorTab === "swap" && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-[#b7c4b6]">
-                    {isMerged
-                      ? "Tribe Swaps are only available during the Pre-Merge phase."
-                      : "Drag and drop any castaway card below onto another tribe, or randomly shuffle everyone."}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs text-[#b7c4b6]">
+                      {isMerged
+                        ? "Tribe Swaps are only available during the Pre-Merge phase."
+                        : "Drag and drop any castaway card below onto another tribe, or randomly shuffle everyone."}
+                    </p>
+                    {!isMerged && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#D49B2A]">
+                        Merge at {setup.mergeAt}
+                        <span className="text-[#b7c4b6]">
+                          ({Math.max(0, remaining.length - setup.mergeAt)}{" "}
+                          {remaining.length - setup.mergeAt === 1
+                            ? "round"
+                            : "rounds"}{" "}
+                          left)
+                        </span>
+                      </span>
+                    )}
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <select
                       value={swapTribeCount}
@@ -4174,9 +4456,9 @@ export default function ActiveSeasonView({
                       disabled={isMerged}
                       onClick={() => {
                         setPendingDirectorConfirm({
-                          title: "Execute Tribe Swap",
+                          title: "Randomize Tribes",
                           message: `Are you sure you want to randomly shuffle all active castaways into ${swapTribeCount} tribes?`,
-                          confirmLabel: "Execute Swap",
+                          confirmLabel: "Randomize",
                           onConfirm: () => {
                             const shuffled = [...remaining].sort(
                               () => Math.random() - 0.5
@@ -4211,18 +4493,8 @@ export default function ActiveSeasonView({
                           ),
                         }));
                         setTribes(next);
-                        setTribeHistory((prev) => {
-                          const updated = { ...prev };
-                          next.forEach((t) => {
-                            t.members.forEach((m) => {
-                              const hist = updated[m.id] || [];
-                              updated[m.id] = [...hist, t.color];
-                            });
-                          });
-                          return updated;
-                        });
                         setLogs((prev) => [
-                          `🔀 Tribe Swap! Castaways have been swapped into ${swapTribeCount} tribes.`,
+                          `🔀 Tribes randomized into ${swapTribeCount} tribes. Click "Confirm New Tribes" to lock them in.`,
                           ...prev,
                         ]);
                           },
@@ -4231,7 +4503,7 @@ export default function ActiveSeasonView({
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#C84B22] hover:bg-[#d9562b] disabled:opacity-40 px-3.5 py-1.5 text-xs font-bold text-white"
                     >
                       <Shuffle className="h-3.5 w-3.5" />
-                      Execute Tribe Swap
+                      Randomize Tribes
                     </button>
                     <button
                       type="button"
@@ -4505,7 +4777,11 @@ export default function ActiveSeasonView({
                         {podium.rank === 1
                           ? "1st · Sole Survivor"
                           : podium.rank === 2
-                            ? "2nd · Runner-Up"
+                            ? Object.values(ftcPlacements).filter(
+                                (p) => p.rank === 2
+                              ).length > 1
+                              ? "Co-Runner-Up"
+                              : "2nd · Runner-Up"
                             : "3rd · Finalist"}{" "}
                         ({podium.votes})
                       </span>
@@ -4667,8 +4943,8 @@ export default function ActiveSeasonView({
 
       {/* Tribal Council � Reading the Votes (on-page) */}
       {phase === "reading" && voteReveal && (
-        <div className="torch-glass rounded-2xl border border-[#D49B2A]/50 p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="torch-glass rounded-2xl border border-[#D49B2A]/40 overflow-hidden shadow-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161a1d] border-b border-white/10 px-4 py-2.5">
             <div className="flex items-center gap-2">
               <Flame className="h-4 w-4 text-[#D49B2A]" />
               <p className="text-sm font-bold text-[#f2efe9]">
@@ -4696,6 +4972,7 @@ export default function ActiveSeasonView({
               </button>
             </div>
           </div>
+          <div className="p-5 space-y-4">
           {voteReveal.revealedCount === 0 ? (
             <p className="text-xs text-[#a7b5a6]">
               The votes have been cast. Ready to read the first vote...
@@ -4718,104 +4995,144 @@ export default function ActiveSeasonView({
               const sortedTally = Object.entries(tally).sort(
                 (a, b) => b[1] - a[1]
               );
-              const isTied =
-                sortedTally.length >= 2 &&
-                sortedTally[0][1] > 0 &&
-                sortedTally[0][1] === sortedTally[1][1];
+              const topCount = sortedTally[0]?.[1] ?? 0;
+              const tiedEntries =
+                topCount > 0
+                  ? sortedTally.filter(([, count]) => count === topCount)
+                  : [];
+              const isTied = tiedEntries.length >= 2;
 
               return (
                 <div className="space-y-2">
                   {sortedTally.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#142214]/70 border border-[#4B724D]/35 px-3 py-2 text-[11px]">
-                      <span className="font-bold uppercase tracking-wider text-[#a7b5a6]">
-                        Tally:
-                      </span>
-                      {sortedTally.map(([name, count]) => {
-                        const targetChar =
-                          remaining.find((c) => c.name === name) ??
-                          eliminated.find((e) => e.char.name === name)?.char;
-                        return (
-                          <span
-                            key={name}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-[#1d301e] border border-[#4B724D]/40 px-2 py-0.5 font-semibold text-[#f2efe9]"
-                          >
-                            <span className="h-4 w-4 rounded-full overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-[8px] font-bold shrink-0">
-                              {targetChar?.image_url ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={targetChar.image_url}
-                                  alt={name}
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                name[0]?.toUpperCase()
-                              )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#142214]/70 border border-[#4B724D]/35 px-3 py-2 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold uppercase tracking-wider text-[#a7b5a6]">
+                          Tally:
+                        </span>
+                        {sortedTally.map(([name, count]) => {
+                          const targetChar =
+                            remaining.find((c) => c.name === name) ??
+                            eliminated.find((e) => e.char.name === name)?.char;
+                          const isContenderTied =
+                            isTied && count === topCount;
+                          return (
+                            <span
+                              key={name}
+                              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold text-[#f2efe9] transition ${
+                                isContenderTied
+                                  ? "bg-[#D49B2A]/20 border border-[#D49B2A]/70 shadow-[0_0_8px_rgba(212,155,42,0.2)]"
+                                  : "bg-[#1d301e] border border-[#4B724D]/40"
+                              }`}
+                            >
+                              <span className="h-4 w-4 rounded-full overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-[8px] font-bold shrink-0">
+                                {targetChar?.image_url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={targetChar.image_url}
+                                    alt={name}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  name[0]?.toUpperCase()
+                                )}
+                              </span>
+                              {name}:{" "}
+                              <span className="text-[#D49B2A]">{count}</span>
                             </span>
-                            {name}:{" "}
-                            <span className="text-[#D49B2A]">{count}</span>
-                          </span>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
+                      {isTied && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D49B2A]/70 bg-[#D49B2A]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#D49B2A]">
+                          Tied ({tiedEntries.map(([, c]) => c).join("-")})
+                        </span>
+                      )}
                     </div>
                   )}
-                  {isTied && (
-                    <div className="rounded-xl border border-[#D49B2A]/60 bg-[#D49B2A]/15 px-3.5 py-2 text-xs font-semibold text-[#D49B2A]">
-                      &ldquo;We&apos;re tied. {sortedTally[0][1]} vote
-                      {sortedTally[0][1] === 1 ? "" : "s"} for{" "}
-                      {sortedTally[0][0]}, {sortedTally[1][1]} vote
-                      {sortedTally[1][1] === 1 ? "" : "s"} for{" "}
-                      {sortedTally[1][0]}.&rdquo;
-                    </div>
-                  )}
-                  {revealed
-                    .map((v, idx) => {
-                      const prefix =
-                        idx === 0
-                          ? "First vote"
-                          : idx === voteReveal.votes.length - 1
-                            ? "Final vote"
-                            : "Next vote";
-                      const canceled =
-                        voteReveal.idolCanceledTarget &&
-                        v === voteReveal.idolCanceledTarget.name;
-                      const targetChar =
-                        remaining.find((c) => c.name === v) ??
-                        eliminated.find((e) => e.char.name === v)?.char;
-                      return (
+                  {(() => {
+                    const latestIdx = revealed.length - 1;
+                    const latestName = revealed[latestIdx];
+                    const latestPrefix =
+                      latestIdx === 0
+                        ? "First Vote"
+                        : latestIdx === voteReveal.votes.length - 1
+                          ? "Final Vote"
+                          : "Next Vote";
+                    const latestCanceled =
+                      voteReveal.idolCanceledTarget &&
+                      latestName === voteReveal.idolCanceledTarget.name;
+                    const latestChar =
+                      remaining.find((c) => c.name === latestName) ??
+                      eliminated.find((e) => e.char.name === latestName)?.char;
+                    const voteTribeColor =
+                      tribes.find(
+                        (t) =>
+                          t.id === voteReveal.targetTribeId ||
+                          t.name === voteReveal.targetTribeName
+                      )?.color ||
+                      setup?.tribes.find(
+                        (t) => t.name === voteReveal.targetTribeName
+                      )?.color ||
+                      "#D49B2A";
+                    return (
+                      <>
                         <div
-                          key={idx}
-                          className="flex items-center justify-between rounded-xl bg-[#142214]/80 border border-[#4B724D]/40 px-3.5 py-2 text-xs"
+                          className="flex items-center gap-4 rounded-xl border p-4"
+                          style={{
+                            borderColor: `${voteTribeColor}88`,
+                            background: `linear-gradient(135deg, ${voteTribeColor}45 0%, ${voteTribeColor}22 60%, rgba(13,23,14,0.9) 100%)`,
+                          }}
                         >
-                          <span className="text-[#a7b5a6]">{prefix}:</span>
-                          <span
-                            className={`inline-flex items-center gap-2 font-bold ${
-                              canceled
-                                ? "line-through text-red-300"
-                                : "text-[#f2efe9]"
-                            }`}
-                          >
-                            <span className="h-5 w-5 rounded-full overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-[9px] font-bold shrink-0">
-                              {targetChar?.image_url ? (
+                          <div className="flex flex-col items-center gap-1.5 shrink-0 w-20">
+                            <div className="h-16 w-16 rounded-xl overflow-hidden bg-[#142214] border-2 border-[#D49B2A]/70 flex items-center justify-center text-sm font-bold text-[#f2efe9] shadow-lg">
+                              {latestChar?.image_url ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
-                                  src={targetChar.image_url}
-                                  alt={v}
+                                  src={latestChar.image_url}
+                                  alt={latestName}
                                   className="h-full w-full object-cover"
                                 />
                               ) : (
-                                v[0]?.toUpperCase()
+                                latestName.slice(0, 2).toUpperCase()
                               )}
+                            </div>
+                            <span className="text-[11px] font-bold text-[#f2efe9] text-center leading-tight truncate w-full">
+                              {latestName}
                             </span>
-                            {v} {canceled ? "(Does not count)" : ""}
-                          </span>
+                          </div>
+                          <div className="flex-1 flex items-center gap-3 min-w-0">
+                            <span className="text-3xl font-serif text-[#D49B2A]/70 leading-none select-none shrink-0">
+                              &ldquo;
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <p
+                                className={`text-base sm:text-lg font-bold tracking-tight ${
+                                  latestCanceled
+                                    ? "line-through text-red-300"
+                                    : "text-[#f2efe9]"
+                                }`}
+                              >
+                                <span className="text-[#D49B2A]">
+                                  {latestPrefix}:
+                                </span>{" "}
+                                {latestName}
+                                {latestCanceled ? " — Does not count!" : "."}
+                              </p>
+                            </div>
+                            <span className="text-3xl font-serif text-[#D49B2A]/70 leading-none select-none shrink-0">
+                              &rdquo;
+                            </span>
+                          </div>
                         </div>
-                      );
-                    })
-                    .reverse()}
+                      </>
+                    );
+                  })()}
                 </div>
               );
             })()
           )}
+          </div>
         </div>
       )}
 
@@ -4826,45 +5143,12 @@ export default function ActiveSeasonView({
             <div className="flex items-center gap-2">
               <MessageSquare className="h-4 w-4 text-[#D49B2A]" />
               <p className="text-sm font-bold text-[#f2efe9]">
-                {tribalContext?.jointTribeIds ? "🔥 Joint Tribal Council · Camp & Scramble Discussions" : "Tribal Council Focus · Camp & Scramble Discussions"}
+                {tribalContext?.jointTribeIds ? "🔥 Joint Tribal Council" : "Tribal Council"}
               </p>
             </div>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const tTribe = tribes.find(
-                    (t) => t.id === tribalContext.targetTribeId
-                  );
-                  if (!tTribe) return;
-                  const nextDisc = generateTribalDiscussions(
-                    tTribe.members,
-                    tribalContext.immuneId
-                  );
-                  setTribalContext((prev) =>
-                    prev ? { ...prev, discussions: nextDisc } : prev
-                  );
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#4B724D]/50 bg-[#142214]/80 px-2.5 py-1 text-[11px] font-medium text-[#8fb891] hover:bg-[#223A21] transition"
-              >
-                <Shuffle className="h-3 w-3 text-[#D49B2A]" />
-                Generate
-              </button>
-              <span className="text-[11px] font-medium text-[#D49B2A]">
-                Safe tribes hidden until votes are read
-              </span>
-            </div>
-          </div>
-          <div className="space-y-2">
-            {tribalContext.discussions.map((d, idx) => (
-              <div
-                key={idx}
-                className="rounded-xl bg-[#142214]/75 border border-[#4B724D]/35 px-3.5 py-2.5 text-xs"
-              >
-                <span className="font-bold text-[#D49B2A]">{d.speaker}: </span>
-                <span className="text-[#e2e8e1]">{d.text}</span>
-              </div>
-            ))}
+            <span className="text-[11px] font-medium text-[#D49B2A]">
+              Safe tribes hidden until votes are read
+            </span>
           </div>
 
           {(() => {
@@ -5611,7 +5895,10 @@ export default function ActiveSeasonView({
                             style={{
                               borderColor: isNonElim
                                 ? "#71717a"
-                                : h.tribeName === "Merged Tribe"
+                                : h.tribeName === "Merged Tribe" ||
+                                    h.tribeName ===
+                                      (setup?.mergeName?.trim() ||
+                                        "Merged Tribe")
                                   ? setup?.mergeColor || h.tribeColor || "#D49B2A"
                                   : tribes.find((t) =>
                                       t.members.some(
@@ -5651,7 +5938,9 @@ export default function ActiveSeasonView({
                           className="font-bold truncate"
                           style={{
                             color:
-                              h.tribeName === "Merged Tribe"
+                              h.tribeName === "Merged Tribe" ||
+                              h.tribeName ===
+                                (setup?.mergeName?.trim() || "Merged Tribe")
                                 ? setup?.mergeColor || h.tribeColor || "#D49B2A"
                                 : tribes.find((t) =>
                                     t.members.some(
@@ -5792,17 +6081,23 @@ export default function ActiveSeasonView({
                                   if (!winner) return "Finalist";
                                   if (char.id === winner.id)
                                     return "Sole Survivor";
+                                  const countFor = (name: string) =>
+                                    Object.values(h.votesByVoter).filter(
+                                      (v) => v === name
+                                    ).length;
                                   const others = remaining
                                     .filter((f) => f.id !== winner.id)
-                                    .sort((a, b) => {
-                                      const countFor = (name: string) =>
-                                        Object.values(h.votesByVoter).filter(
-                                          (v) => v === name
-                                        ).length;
-                                      return (
+                                    .sort(
+                                      (a, b) =>
                                         countFor(b.name) - countFor(a.name)
-                                      );
-                                    });
+                                    );
+                                  if (
+                                    others.length >= 2 &&
+                                    countFor(others[0].name) ===
+                                      countFor(others[1].name)
+                                  ) {
+                                    return "Co-Runner-Up";
+                                  }
                                   const idx = others.findIndex(
                                     (f) => f.id === char.id
                                   );
@@ -5854,6 +6149,7 @@ export default function ActiveSeasonView({
                                           setup?.tribes.find(
                                             (t) => t.name === parts[0]
                                           )?.color ||
+                                          tribeColorMap[parts[0]] ||
                                           h.tribeColor;
                                         const c2 =
                                           tribes.find(
@@ -5862,6 +6158,7 @@ export default function ActiveSeasonView({
                                           setup?.tribes.find(
                                             (t) => t.name === parts[1]
                                           )?.color ||
+                                          tribeColorMap[parts[1]] ||
                                           h.tribeColor;
                                         return `linear-gradient(90deg, ${c1}26, ${c2}26)`;
                                       })()
@@ -5913,6 +6210,156 @@ export default function ActiveSeasonView({
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {selectedLikelyTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setSelectedLikelyTarget(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#4B724D]/60 bg-[#111b12] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#D49B2A]">
+                Likely Target Breakdown
+              </p>
+              <button
+                type="button"
+                onClick={() => setSelectedLikelyTarget(null)}
+                className="rounded-lg border border-white/15 px-2 py-0.5 text-xs text-[#b7c4b6] hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#4B724D]/40 bg-[#142214]/70 p-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="h-9 w-9 rounded-full overflow-hidden bg-[#142214] border border-white/20 flex items-center justify-center text-xs font-bold shrink-0">
+                  {selectedLikelyTarget.voter.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={selectedLikelyTarget.voter.image_url}
+                      alt={selectedLikelyTarget.voter.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    selectedLikelyTarget.voter.name[0]?.toUpperCase()
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                    Voter
+                  </p>
+                  <p className="text-xs font-semibold text-[#f2efe9] truncate">
+                    {selectedLikelyTarget.voter.name}
+                  </p>
+                </div>
+              </div>
+
+              <span className="text-[#D49B2A] font-bold text-sm shrink-0">
+                &rarr;
+              </span>
+
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="h-9 w-9 rounded-full overflow-hidden bg-[#142214] border border-[#C84B22]/70 flex items-center justify-center text-xs font-bold shrink-0">
+                  {selectedLikelyTarget.target.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={selectedLikelyTarget.target.image_url}
+                      alt={selectedLikelyTarget.target.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    selectedLikelyTarget.target.name[0]?.toUpperCase()
+                  )}
+                </div>
+                <div className="min-w-0 text-right">
+                  <p className="text-[10px] uppercase tracking-wider text-[#C84B22]">
+                    Target
+                  </p>
+                  <p className="text-xs font-semibold text-[#f2efe9] truncate">
+                    {selectedLikelyTarget.target.name}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                <p className="text-[9px] uppercase text-[#a7b5a6]">PHY</p>
+                <p className="font-mono text-xs font-bold text-[#f2efe9]">
+                  {selectedLikelyTarget.target.physical}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                <p className="text-[9px] uppercase text-[#a7b5a6]">SOC</p>
+                <p className="font-mono text-xs font-bold text-[#f2efe9]">
+                  {selectedLikelyTarget.target.social}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                <p className="text-[9px] uppercase text-[#a7b5a6]">STR</p>
+                <p className="font-mono text-xs font-bold text-[#f2efe9]">
+                  {selectedLikelyTarget.target.strategy}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                <p className="text-[9px] uppercase text-[#a7b5a6]">Resume</p>
+                <p className="font-mono text-xs font-bold text-[#D49B2A]">
+                  +{(resumeScores[selectedLikelyTarget.target.id] || 0).toFixed(1)}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[#a7b5a6]">Target Threat Score:</span>
+                <span className="font-mono font-semibold text-[#D49B2A]">
+                  {selectedLikelyTarget.targetThreat.toFixed(1)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#a7b5a6]">Relationship:</span>
+                <span className="font-semibold text-[#f2efe9]">
+                  {selectedLikelyTarget.relLabel}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#a7b5a6]">Shared Alliance:</span>
+                <span className="font-semibold text-[#f2efe9]">
+                  {selectedLikelyTarget.sharedAlliance ? "Yes" : "No"}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#D49B2A]/25 bg-[#D49B2A]/10 p-3 text-[11px] text-[#e7e1d5] leading-relaxed">
+              <span className="font-semibold text-[#D49B2A]">Why target: </span>
+              {[
+                selectedLikelyTarget.targetThreat >= 7 &&
+                  `High threat (${selectedLikelyTarget.targetThreat.toFixed(1)})`,
+                !selectedLikelyTarget.sharedAlliance && "Outside alliance",
+                [
+                  "Rival",
+                  "Bitter Rival",
+                  "Target",
+                  "Distrust",
+                  "Betrayed",
+                  "Annoyed By",
+                  "Blood Feud",
+                  "Nemesis",
+                  "Arch-Nemesis",
+                ].includes(selectedLikelyTarget.relLabel) &&
+                  `Negative bond (${selectedLikelyTarget.relLabel})`,
+                (resumeScores[selectedLikelyTarget.target.id] || 0) >= 2 &&
+                  "Strong jury resume",
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Highest strategic threat among available targets."}
+            </div>
           </div>
         </div>
       )}
@@ -6118,9 +6565,35 @@ export default function ActiveSeasonView({
       {/* Round Logs & Boot Order */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <div className="xl:col-span-7 torch-glass rounded-2xl p-5 space-y-3">
-          <p className="text-sm font-bold text-[#f2efe9]">
-            Simulation Event Log
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-[#f2efe9]">
+              Simulation Event Log
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "challenges", label: "Challenges" },
+                  { id: "alliances", label: "Alliances" },
+                  { id: "tribal", label: "Tribal Council" },
+                  { id: "idols", label: "Idols" },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setLogFilter(pill.id)}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition border ${
+                    logFilter === pill.id
+                      ? "bg-[#E25E28]/25 border-[#E25E28]/60 text-[#f2efe9]"
+                      : "bg-[#142214]/60 border-[#4B724D]/30 text-[#a7b5a6] hover:text-[#f2efe9]"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          </div>
           {logs.length === 0 ? (
             <p className="text-xs text-[#a7b5a6]">
               Click &ldquo;Play Next Round&rdquo; to begin Day 3.
@@ -6128,6 +6601,33 @@ export default function ActiveSeasonView({
           ) : (
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs text-[#c4cfc3]">
               {(() => {
+                const filteredLogs = logs.filter((entry) => {
+                  if (logFilter === "all") return true;
+                  if (logFilter === "challenges")
+                    return /challenge|immunity|reward|won\b/i.test(entry);
+                  if (logFilter === "alliances")
+                    return /alliance|aligned|bond|pact|turned on|betray/i.test(
+                      entry
+                    );
+                  if (logFilter === "tribal")
+                    return /tribal|voted out|eliminated|blindside|tie|revote|fire-making|jury/i.test(
+                      entry
+                    );
+                  if (logFilter === "idols")
+                    return /idol|advantage|nullifier|extra vote|steal a vote|shot in the dark/i.test(
+                      entry
+                    );
+                  return true;
+                });
+
+                if (filteredLogs.length === 0) {
+                  return (
+                    <p className="text-xs text-[#a7b5a6] py-2">
+                      No events match this filter yet.
+                    </p>
+                  );
+                }
+
                 const groups: Array<{
                   key: string;
                   label: string;
@@ -6138,7 +6638,7 @@ export default function ActiveSeasonView({
                   { key: string; label: string; entries: string[] }
                 >();
 
-                for (const entry of logs) {
+                for (const entry of filteredLogs) {
                   const dayMatch = entry.match(/\bDay\s+(\d+)\b/i);
                   const dayNum = dayMatch ? parseInt(dayMatch[1], 10) : -1;
                   const key = dayMatch ? `day-${dayNum}` : "general";
@@ -6203,29 +6703,63 @@ export default function ActiveSeasonView({
             <ul className="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs">
               {eliminated.map((e, idx) => {
                 const tribeParts = e.tribeName.split(" & ");
-                const findColor = (name) =>
+                const findColor = (name: string) =>
                   tribes.find((t) => t.name === name)?.color ||
                   setup?.tribes.find((t) => t.name === name)?.color ||
                   "#4B724D";
                 const tribeColor = findColor(tribeParts[0]);
                 const secondTribeColor =
                   tribeParts.length > 1 ? findColor(tribeParts[1]) : null;
+                const totalPlayers =
+                  tribes.reduce((sum, t) => sum + t.members.length, 0) +
+                  eliminated.length;
+                const placementNum = totalPlayers - (eliminated.length - 1 - idx);
+                const mod100 = placementNum % 100;
+                const mod10 = placementNum % 10;
+                const ordinalSuffix =
+                  mod100 >= 11 && mod100 <= 13
+                    ? "th"
+                    : mod10 === 1
+                      ? "st"
+                      : mod10 === 2
+                        ? "nd"
+                        : mod10 === 3
+                          ? "rd"
+                          : "th";
+                const placementLabel = `${placementNum}${ordinalSuffix}`;
+                const matchingLog = logs.find(
+                  (l) =>
+                    l.includes(e.char.name) &&
+                    /voted out|eliminated|blindside/i.test(l)
+                );
+                const voteMatch = matchingLog?.match(/\b(\d+\s*-\s*\d+)\b/);
+                const voteCount =
+                  e.voteCount || (voteMatch ? voteMatch[1].replace(/\s+/g, "") : undefined);
+                const reasonTag =
+                  e.reasonTag ||
+                  (matchingLog && /blindside/i.test(matchingLog)
+                    ? "Blindside"
+                    : (e.char.strategy ?? 5) + (e.char.physical ?? 5) >= 14
+                      ? "Biggest threat left"
+                      : "Tribal vote");
                 return (
                   <li
                     key={e.char.id}
-                    className="flex items-center justify-between rounded-lg px-3 py-2 border"
+                    className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 border"
                     style={{
                       borderColor: `${tribeColor}55`,
-                      background: secondTribeColor ? `linear-gradient(90deg, ${tribeColor}26, ${secondTribeColor}26)` : `${tribeColor}18`,
+                      background: secondTribeColor
+                        ? `linear-gradient(90deg, ${tribeColor}26, ${secondTribeColor}26)`
+                        : `${tribeColor}18`,
                     }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-[11px] font-bold text-[#a7b5a6] w-4 shrink-0">
-                        {eliminated.length - idx}.
+                      <span className="text-[11px] font-bold text-[#D49B2A] w-8 shrink-0">
+                        {placementLabel}
                       </span>
                       <div
-                        className="h-7 w-7 rounded-lg overflow-hidden bg-[#142214] border flex items-center justify-center text-[10px] font-bold text-[#f2efe9] shrink-0"
-                        style={{ borderColor: `${tribeColor}88` }}
+                        className="h-8 w-8 rounded-full overflow-hidden bg-[#142214] border-2 flex items-center justify-center text-[10px] font-bold text-[#f2efe9] shrink-0"
+                        style={{ borderColor: `${tribeColor}aa` }}
                       >
                         {e.char.image_url ? (
                           // eslint-disable-next-line @next/next/no-img-element
@@ -6235,12 +6769,25 @@ export default function ActiveSeasonView({
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          e.char.name[0]?.toUpperCase()
+                          e.char.name.slice(0, 2).toUpperCase()
                         )}
                       </div>
-                      <span className="font-semibold text-[#f2efe9] truncate">
-                        {e.char.name}
-                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#f2efe9] truncate">
+                          {e.char.name}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#a7b5a6]">
+                          <span>Day {e.day}</span>
+                          {voteCount && (
+                            <span className="rounded bg-white/10 px-1.5 py-0.2 font-mono text-[#f2efe9]">
+                              {voteCount}
+                            </span>
+                          )}
+                          <span className="rounded-full bg-[#E25E28]/20 border border-[#E25E28]/40 px-1.5 py-0.2 text-[#f2efe9]">
+                            {reasonTag}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                     <span
                       className="rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0"

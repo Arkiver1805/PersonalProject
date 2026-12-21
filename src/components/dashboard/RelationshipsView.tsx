@@ -41,8 +41,8 @@ function formatStatus(status: string): string {
 export default function RelationshipsView() {
   const [characters, setCharacters] = useState<CharacterRecord[]>([]);
   const [filter, setFilter] = useState<"all" | "ally" | "rival">("all");
-  const [search, setSearch] = useState("");
-  const [searchedOnly, setSearchedOnly] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [confirmedSearch, setConfirmedSearch] = useState("");
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -92,17 +92,24 @@ export default function RelationshipsView() {
     return Array.from(map.values());
   }, [characters]);
 
-  const visibleEdges = edges.filter((e) => {
-    if (filter !== "all" && e.category !== filter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        e.from.name.toLowerCase().includes(q) ||
-        e.to.name.toLowerCase().includes(q)
+  const hasSearch = confirmedSearch.trim().length > 0;
+
+  const visibleEdges = useMemo(() => {
+    if (!hasSearch) return [];
+    const terms = confirmedSearch
+      .toLowerCase()
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return edges.filter((e) => {
+      if (filter !== "all" && e.category !== filter) return false;
+      return terms.some(
+        (q) =>
+          e.from.name.toLowerCase().includes(q) ||
+          e.to.name.toLowerCase().includes(q)
       );
-    }
-    return true;
-  });
+    });
+  }, [edges, filter, confirmedSearch, hasSearch]);
 
   const selectedEdge =
     visibleEdges.find((e) => e.id === selectedEdgeId) ??
@@ -110,8 +117,8 @@ export default function RelationshipsView() {
     null;
 
   const displayedCharacters = useMemo(() => {
-    if (!searchedOnly || !search.trim()) return characters;
-    const terms = search
+    if (!hasSearch) return [];
+    const terms = confirmedSearch
       .toLowerCase()
       .split(",")
       .map((s) => s.trim())
@@ -119,19 +126,16 @@ export default function RelationshipsView() {
     const matched = characters.filter((c) =>
       terms.some((t) => c.name.toLowerCase().includes(t))
     );
-    if (matched.length === 1) {
-      const targetId = matched[0].id;
-      const partnerIds = new Set(
-        visibleEdges
-          .filter((e) => e.from.id === targetId || e.to.id === targetId)
-          .map((e) => (e.from.id === targetId ? e.to.id : e.from.id))
-      );
-      return characters.filter(
-        (c) => c.id === targetId || partnerIds.has(c.id)
-      );
+    const matchedIds = new Set(matched.map((c) => c.id));
+    const partnerIds = new Set<string>();
+    for (const e of visibleEdges) {
+      if (matchedIds.has(e.from.id)) partnerIds.add(e.to.id);
+      if (matchedIds.has(e.to.id)) partnerIds.add(e.from.id);
     }
-    return matched.length > 0 ? matched : characters;
-  }, [characters, searchedOnly, search, visibleEdges]);
+    return characters.filter(
+      (c) => matchedIds.has(c.id) || partnerIds.has(c.id)
+    );
+  }, [characters, hasSearch, confirmedSearch, visibleEdges]);
 
   // Compute circular node positions with radial spacing
   const W = 760;
@@ -207,28 +211,34 @@ export default function RelationshipsView() {
               >
                 Rivals Only
               </button>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#7c8e7b]" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search castaway (comma for multiple)..."
-                  className="torch-input rounded-lg pl-8 pr-2.5 py-1 text-xs text-[#f2efe9] w-56"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setSearchedOnly((v) => !v)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                  searchedOnly
-                    ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
-                    : "border-[#4B724D]/40 bg-[#142214]/70 text-[#b7c4b6] hover:text-white"
-                }`}
-                title="Show only searched castaways in the web"
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setConfirmedSearch(searchInput.trim());
+                }}
+                className="flex items-center gap-1.5"
               >
-                Searched Only
-              </button>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#7c8e7b]" />
+                  <input
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSearchInput(val);
+                      if (!val.trim()) setConfirmedSearch("");
+                    }}
+                    placeholder="Search castaway (comma for multiple)..."
+                    className="torch-input rounded-lg pl-8 pr-2.5 py-1 text-xs text-[#f2efe9] w-56"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-lg border border-[#D49B2A]/60 bg-[#D49B2A]/20 px-2.5 py-1 text-xs font-medium text-[#D49B2A] hover:bg-[#D49B2A]/30 transition"
+                >
+                  Search
+                </button>
+              </form>
             </div>
           </div>
 
@@ -236,6 +246,15 @@ export default function RelationshipsView() {
             <div className="h-80 rounded-xl border border-dashed border-[#4B724D]/40 bg-[#0d170e]/60 flex items-center justify-center text-xs text-[#a7b5a6]">
               Add castaways and relationships in the Characters tab to visualize
               the web.
+            </div>
+          ) : !hasSearch ? (
+            <div className="h-96 rounded-xl border border-dashed border-[#4B724D]/35 bg-[#0d170e]/60 flex flex-col items-center justify-center gap-2 text-xs text-[#a7b5a6] px-4 text-center">
+              <Search className="h-5 w-5 text-[#7c8e7b]" />
+              <p>Search for a castaway above to view their relationships.</p>
+            </div>
+          ) : displayedCharacters.length === 0 ? (
+            <div className="h-96 rounded-xl border border-dashed border-[#4B724D]/35 bg-[#0d170e]/60 flex items-center justify-center text-xs text-[#a7b5a6] px-4 text-center">
+              No castaways found matching &ldquo;{confirmedSearch.trim()}&rdquo;.
             </div>
           ) : (
             <div className="relative h-96 rounded-xl border border-[#4B724D]/35 bg-[#0d170e]/80 overflow-hidden">

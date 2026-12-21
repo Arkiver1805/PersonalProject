@@ -66,49 +66,6 @@ function StarRating({
       <span className="text-[11px] font-mono font-bold text-[#f2efe9] text-right">
         {value}/10
       </span>
-      {pendingCharConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-          onClick={() => setPendingCharConfirm(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl border border-[#4B724D]/40 bg-[#0d170e] p-5 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-[#f2efe9]">
-                {pendingCharConfirm.title}
-              </h3>
-              <p className="text-xs text-[#a7b5a6]">
-                {pendingCharConfirm.message}
-              </p>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPendingCharConfirm(null)}
-                className="rounded-lg border border-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#a7b5a6] hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  pendingCharConfirm.onConfirm();
-                  setPendingCharConfirm(null);
-                }}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold text-white ${
-                  pendingCharConfirm.danger
-                    ? "bg-[#C84B22] hover:bg-[#d9562b]"
-                    : "bg-[#4B724D] hover:bg-[#5b875d]"
-                }`}
-              >
-                {pendingCharConfirm.confirmLabel}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import ProfileView from "./dashboard/ProfileView";
 import SettingsView from "./dashboard/SettingsView";
 import AdminView from "./dashboard/AdminView";
 import HowItWorksView from "./dashboard/HowItWorksView";
+import ReportView from "./dashboard/ReportView";
 import ActiveSeasonView from "./dashboard/ActiveSeasonView";
 import {
   deleteSavedSimulation,
@@ -88,7 +89,10 @@ const SIDEBAR_GROUPS = [
   },
   {
     label: "HELP",
-    items: [{ id: "how-it-works", label: "How it works", icon: HelpCircle }],
+    items: [
+      { id: "how-it-works", label: "How it works", icon: HelpCircle },
+      { id: "report", label: "Report Issue", icon: Flag },
+    ],
   },
 ];
 
@@ -147,11 +151,7 @@ export default function DashboardOverview({
   const [activeSimulationId, setActiveSimIdState] = useState<string | null>(null);
   const [savedSimulations, setSavedSimulations] = useState<
     SavedSimulationRecord[]
-  >(() =>
-    typeof window !== "undefined"
-      ? listSavedSimulations(isGuest ? "guest" : username || "guest")
-      : []
-  );
+  >([]);
   const [topSearch, setTopSearch] = useState("");
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [adminCounts, setAdminCounts] = useState({
@@ -200,6 +200,7 @@ export default function DashboardOverview({
   useEffect(() => {
     try {
       const list = listSavedSimulations(simScope);
+      setSavedSimulations(list);
       const currentId = getActiveSimulationId(simScope);
       const activeSim =
         list.find((s) => s.id === currentId) ?? list[0] ?? null;
@@ -327,6 +328,7 @@ export default function DashboardOverview({
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7c8e7b]" />
               <input
                 type="text"
+                suppressHydrationWarning
                 value={topSearch}
                 onChange={(e) => setTopSearch(e.target.value)}
                 placeholder="Search simulations, players, leaderboards..."
@@ -384,6 +386,7 @@ export default function DashboardOverview({
             <button
               type="button"
               aria-label="Notifications"
+              suppressHydrationWarning
               onClick={() => setActiveNav("notifications")}
               className="relative rounded-lg p-2 text-[#a7b5a6] hover:bg-[#223A21]/50 hover:text-[#f2efe9] transition"
             >
@@ -816,6 +819,8 @@ export default function DashboardOverview({
             />
           ) : activeNav === "how-it-works" ? (
             <HowItWorksView onStartSim={() => setActiveNav("simulations")} />
+          ) : activeNav === "report" ? (
+            <ReportView username={displayName} isGuest={isGuest} />
           ) : (
             <>
               {/* Page Header */}
