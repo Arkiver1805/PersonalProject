@@ -87,6 +87,7 @@ export async function GET(request: Request) {
               u.username AS creator_username
        FROM characters c
        LEFT JOIN users u ON u.id = c.user_id
+       WHERE c.is_public = 1 OR c.library_status = 'pending'
        ORDER BY c.created_at DESC
        LIMIT 100`
     )
@@ -164,12 +165,108 @@ export async function GET(request: Request) {
     dbSizeBytes,
   };
 
+  // 7-day activity
+  const activity7d: {
+    date: string;
+    simulations: number;
+    newCasts: number;
+    signups: number;
+  }[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const isoDay = d.toISOString().slice(0, 10);
+    let simC = 0;
+    try {
+      simC =
+        (
+          db
+            .prepare(
+              `SELECT COUNT(*) AS count FROM seasons WHERE date(created_at) = ?`
+            )
+            .get(isoDay) as { count: number } | undefined
+        )?.count ?? 0;
+    } catch {
+      simC = 0;
+    }
+    const castC = (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM characters WHERE date(created_at) = ?`
+        )
+        .get(isoDay) as { count: number } | undefined
+    )?.count ?? 0;
+    const userC = (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM users WHERE date(created_at) = ?`
+        )
+        .get(isoDay) as { count: number } | undefined
+    )?.count ?? 0;
+    activity7d.push({
+      date: isoDay.slice(5),
+      simulations: simC,
+      newCasts: castC,
+      signups: userC,
+    });
+  }
+
+  // Cast balance & averages
+  const allChars = db
+    .prepare(`SELECT physical, social, strategy FROM characters`)
+    .all() as { physical: number; social: number; strategy: number }[];
+  let highThreat = 0;
+  let underTheRadar = 0;
+  let balanced = 0;
+  let goat = 0;
+  let sumP = 0;
+  let sumS = 0;
+  let sumSt = 0;
+  for (const c of allChars) {
+    sumP += c.physical;
+    sumS += c.social;
+    sumSt += c.strategy;
+    const total = c.physical + c.social + c.strategy;
+    if (total >= 21) highThreat++;
+    else if (total <= 12) goat++;
+    else if (c.strategy >= 7 && c.physical <= 5) underTheRadar++;
+    else balanced++;
+  }
+  const charTotal = Math.max(1, allChars.length);
+  const castBalance = {
+    highThreat,
+    underTheRadar,
+    balanced,
+    goat,
+    avgPhy: (sumP / charTotal).toFixed(1),
+    avgSoc: (sumS / charTotal).toFixed(1),
+    avgStr: (sumSt / charTotal).toFixed(1),
+    tableCounts: {
+      users: users.length,
+      characters: allChars.length,
+      seasons: (() => {
+        try {
+          return (
+            db.prepare(`SELECT COUNT(*) AS count FROM seasons`).get() as {
+              count: number;
+            }
+          ).count;
+        } catch {
+          return 0;
+        }
+      })(),
+      auditLogs: auditLogs.length,
+    },
+  };
+
   return NextResponse.json({
     users,
     stats,
     libraryItems,
     auditLogs,
     reports,
+    activity7d,
+    castBalance,
     announcements,
     engineRules,
   });

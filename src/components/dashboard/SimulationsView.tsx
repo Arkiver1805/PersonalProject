@@ -53,6 +53,7 @@ export interface SimulationSetup {
   tribes: TribeConfig[];
   mergeAt: number;
   mergeColor?: string;
+  mergeName?: string;
   challengeStyle: string;
   idolsEnabled: boolean;
   preExistingRelationships?: boolean;
@@ -87,6 +88,7 @@ export default function SimulationsView({
   );
   const [mergeAt, setMergeAt] = useState(10);
   const [mergeColor, setMergeColor] = useState("#D49B2A");
+  const [mergeName, setMergeName] = useState("Merged Tribe");
   const [challengeStyle, setChallengeStyle] = useState("Balanced");
   const [idolsEnabled, setIdolsEnabled] = useState(true);
   const [preExistingRelationships, setPreExistingRelationships] = useState(true);
@@ -357,6 +359,18 @@ export default function SimulationsView({
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+              Merge Tribe Name
+            </p>
+            <input
+              type="text"
+              value={mergeName}
+              onChange={(e) => setMergeName(e.target.value)}
+              placeholder="Merged Tribe"
+              className="torch-input w-36 rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+            />
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
               Merge Color
             </p>
             <input
@@ -451,6 +465,7 @@ export default function SimulationsView({
                 tribes: activeTribes,
                 mergeAt,
                 mergeColor,
+                mergeName: mergeName.trim() || "Merged Tribe",
                 challengeStyle,
                 idolsEnabled,
                 preExistingRelationships,

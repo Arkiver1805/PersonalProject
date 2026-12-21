@@ -22,16 +22,24 @@ import {
 import type { SimulationSetup } from "./SimulationsView";
 import type { CharacterRecord } from "./CharactersView";
 
-const SAVED_SIM_KEY = "simvivor_saved_simulation";
+import {
+  getActiveSimulationId,
+  getSavedSimulation,
+  upsertSavedSimulation,
+} from "@/lib/activeSimulations";
 
 interface ActiveSeasonViewProps {
   setup: SimulationSetup | null;
+  simulationId?: string | null;
+  simScope?: string;
   onStartNew: () => void;
   onDeleteSimulation?: () => void;
 }
 
 export default function ActiveSeasonView({
   setup,
+  simulationId,
+  simScope,
   onStartNew,
   onDeleteSimulation,
 }: ActiveSeasonViewProps) {
@@ -176,7 +184,7 @@ export default function ActiveSeasonView({
     setRelationships({});
     setRelationshipRounds({});
     setAdvantages({});
-    setForcedAdvantage(null);
+    setForcedAdvantages([]);
     setResumeScores({});
     setConversations([]);
     setLastReward(null);
@@ -204,10 +212,9 @@ export default function ActiveSeasonView({
   const [manualAdvantagePlay, setManualAdvantagePlay] = useState<boolean>(false);
   const [transferFromId, setTransferFromId] = useState<string>("");
   const [transferToId, setTransferToId] = useState<string>("");
-  const [forcedAdvantage, setForcedAdvantage] = useState<{
-    playerId: string;
-    advantage: string;
-  } | null>(null);
+  const [forcedAdvantages, setForcedAdvantages] = useState<
+    { playerId: string; advantage: string; targetId?: string }[]
+  >([]);
 
   // Tribal Council Focus & Discussion state
   const [phase, setPhase] = useState<"camp" | "tribal" | "reading" | "ftc">("camp");
@@ -247,6 +254,8 @@ export default function ActiveSeasonView({
     winner: CharacterRecord | null;
     lastRoundVotes: Record<string, string>;
     votingHistory: typeof votingHistory;
+    advantages?: Record<string, string[]>;
+    resumeScores?: Record<string, number>;
   } | null>(null);
   const [votingHistory, setVotingHistory] = useState<
     {
@@ -283,19 +292,29 @@ export default function ActiveSeasonView({
         return t;
       })
     );
-    setTribeHistory((prev) => {
-      const existing = prev[playerId] || (fromTribe.color ? [fromTribe.color] : []);
-      if (existing[existing.length - 1] === toTribe.color) return prev;
-      return {
-        ...prev,
-        [playerId]: [...existing, toTribe.color],
-      };
-    });
     setLogs((prev) => [
       `🔀 Day ${currentDay} — ${player.name} swapped from ${fromTribe.name} to ${toTribe.name}.`,
       ...prev,
     ]);
   };
+  const [confirmTribeSwap, setConfirmTribeSwap] = useState(false);
+  const [consensusModal, setConsensusModal] = useState<{
+    allianceName: string;
+    targetName: string;
+    targetPhysical: number;
+    targetStrategy: number;
+    likelihoodPct: number;
+    likelihoodLabel: string;
+    coreCount: number;
+    totalMembers: number;
+    memberRelations: { memberName: string; relation: string }[];
+  } | null>(null);
+  const [pendingDirectorConfirm, setPendingDirectorConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [tribalContext, setTribalContext] = useState<{
     targetTribeId: number;
     jointTribeIds?: number[];
@@ -323,10 +342,9 @@ export default function ActiveSeasonView({
   useEffect(() => {
     if (!setup) return;
     try {
-      const raw = localStorage.getItem(SAVED_SIM_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw);
-      if (saved && saved.setup?.seasonName === setup.seasonName) {
+      const targetId = simulationId || getActiveSimulationId(simScope);
+      const saved = getSavedSimulation(targetId, simScope) as Record<string, unknown> | null;
+      if (saved && (saved.setup as { seasonName?: string } | undefined)?.seasonName === setup.seasonName) {
         if (typeof saved.round === "number") setRound(saved.round);
         if (Array.isArray(saved.tribes)) setTribes(saved.tribes);
         if (typeof saved.isMerged === "boolean") setIsMerged(saved.isMerged);
@@ -357,29 +375,31 @@ export default function ActiveSeasonView({
 
   const handleSaveSimulation = () => {
     if (!setup) return;
+    const targetId = simulationId || getActiveSimulationId(simScope) || `sim-${Date.now()}`;
+    const record = {
+      id: targetId,
+      setup,
+      round,
+      tribes,
+      isMerged,
+      eliminated,
+      logs,
+      winner,
+      roundChallenge,
+      alliances,
+      relationships,
+      advantages,
+      resumeScores,
+      seasonName,
+      currentDay,
+      tribeHistory,
+      votingHistory,
+      savedAt: new Date().toISOString(),
+    };
     try {
-      const simJson = JSON.stringify({
-        setup,
-        round,
-        tribes,
-          isMerged,
-          eliminated,
-          logs,
-          winner,
-          roundChallenge,
-          alliances,
-          relationships,
-          advantages,
-          resumeScores,
-          seasonName,
-          currentDay,
-          tribeHistory,
-          votingHistory,
-          savedAt: new Date().toISOString(),
-        });
+      upsertSavedSimulation(record, simScope);
+    } catch {
       try {
-        localStorage.setItem(SAVED_SIM_KEY, simJson);
-      } catch {
         const rawHist = localStorage.getItem("simvivor_season_history");
         if (rawHist) {
           const parsed = JSON.parse(rawHist) as Record<string, unknown>[];
@@ -390,8 +410,12 @@ export default function ActiveSeasonView({
           });
           localStorage.setItem("simvivor_season_history", JSON.stringify(slim));
         }
-        localStorage.setItem(SAVED_SIM_KEY, simJson);
+        upsertSavedSimulation({ ...record, logs: logs.slice(0, 30) }, simScope);
+      } catch {
+        showToast("Storage full — delete an old simulation to free space.");
+        return;
       }
+    }
 
       // Also archive into Season History
       const historyRaw = localStorage.getItem("simvivor_season_history");
@@ -427,7 +451,7 @@ export default function ActiveSeasonView({
         })),
         logs: logs.slice(0, 50),
         savedAt: new Date().toISOString(),
-        snapshot: JSON.parse(simJson),
+        snapshot: record,
       };
       const idx = historyList.findIndex((h) => h.id === entry.id);
       if (idx >= 0) {
@@ -454,9 +478,6 @@ export default function ActiveSeasonView({
       }
       setSaveStatus("saved");
       setTimeout(() => setSaveStatus("idle"), 2000);
-    } catch {
-      // Ignore storage quota errors
-    }
   };
 
   const handleDeleteSimulation = () => {
@@ -525,18 +546,27 @@ export default function ActiveSeasonView({
     );
   };
 
+  const [newAllianceFounderId, setNewAllianceFounderId] = useState<string>("");
   const handleCreateAlliance = () => {
     const trimmed = newAllianceName.trim();
     if (!trimmed) return;
+    const founderId = newAllianceFounderId || remaining[0]?.id || "";
+    const founderName = remaining.find((m) => m.id === founderId)?.name;
     setAlliances((prev) => [
       ...prev,
-      { id: String(Date.now()), name: trimmed, members: [] },
+      {
+        id: String(Date.now()),
+        name: trimmed,
+        founderId: founderId || undefined,
+        members: founderId ? [founderId] : [],
+      },
     ]);
     setLogs((prev) => [
-      `Day ${currentDay}: 🤝 Alliance "${trimmed}" was formed.`,
+      `Day ${currentDay}: 🤝 ${founderName ? `${founderName} founded alliance` : "Alliance"} "${trimmed}".`,
       ...prev,
     ]);
     setNewAllianceName("");
+    setNewAllianceFounderId("");
   };
 
   const handleToggleAllianceMember = (allianceId: string, playerId: string) => {
@@ -802,6 +832,8 @@ export default function ActiveSeasonView({
     setWinner(roundSnapshot.winner);
     setLastRoundVotes(roundSnapshot.lastRoundVotes);
     setVotingHistory(roundSnapshot.votingHistory);
+    if (roundSnapshot.advantages) setAdvantages(roundSnapshot.advantages);
+    if (roundSnapshot.resumeScores) setResumeScores(roundSnapshot.resumeScores);
     setFtcPlacements({});
     setPhase("camp");
     setTribalContext(null);
@@ -822,6 +854,8 @@ export default function ActiveSeasonView({
       winner,
       lastRoundVotes: { ...lastRoundVotes },
       votingHistory: [...votingHistory],
+      advantages: { ...advantages },
+      resumeScores: { ...resumeScores },
     });
 
     const day = currentDay;
@@ -968,7 +1002,7 @@ export default function ActiveSeasonView({
       currentTribes = [
         {
           id: 99,
-          name: "Merged Tribe",
+          name: setup?.mergeName?.trim() || "Merged Tribe",
           color: setup?.mergeColor || "#D49B2A",
           logoUrl: "",
           members: remaining,
@@ -1379,44 +1413,62 @@ export default function ActiveSeasonView({
 
     let idolCanceledTarget: CharacterRecord | null = null;
     let extraVoteTargetName: string | null = null;
+    let extraVotePlayerId: string | null = null;
     let removeOneVote = false;
-    if (forcedAdvantage && scored.length > 1) {
-      const fPlayer = vulnerable.find(
-        (m) => m.id === forcedAdvantage.playerId
-      );
-      if (fPlayer) {
-        setResumeScores((prev) => ({
-          ...prev,
-          [fPlayer.id]: (prev[fPlayer.id] || 0) + 2.0,
-        }));
-        setAdvantages((prev) => ({
-          ...prev,
-          [fPlayer.id]: (prev[fPlayer.id] || []).filter(
-            (a) => a !== forcedAdvantage.advantage
-          ),
-        }));
-        const advName = forcedAdvantage.advantage;
+    if (forcedAdvantages.length > 0 && scored.length > 1) {
+      for (const fa of forcedAdvantages) {
+        const fPlayer = vulnerable.find((m) => m.id === fa.playerId);
+        if (fPlayer) {
+          setResumeScores((prev) => ({
+            ...prev,
+            [fPlayer.id]: (prev[fPlayer.id] || 0) + 2.0,
+          }));
+          setAdvantages((prev) => ({
+            ...prev,
+            [fPlayer.id]: (prev[fPlayer.id] || []).filter(
+              (a) => a !== fa.advantage
+            ),
+          }));
+          const advName = fa.advantage;
         const extraTargetId =
+          fa.targetId ||
           (directedVotes[fPlayer.id] && directedVotes[fPlayer.id] !== "auto"
             ? directedVotes[fPlayer.id]
-            : booted.id) || booted.id;
+            : booted.id) ||
+          booted.id;
         const extraTarget =
           targetTribe.members.find((m) => m.id === extraTargetId) || booted;
 
         if (advName === "Extra Vote") {
           extraVoteTargetName = extraTarget.name;
+          extraVotePlayerId = fPlayer.id;
           roundLogs.push(
             `✨ Day ${currentDay}: ${fPlayer.name} plays an Extra Vote for ${extraTarget.name}!`
           );
         } else if (advName === "Steal-a-Vote") {
           const stealFrom =
+            (fa.targetId
+              ? targetTribe.members.find((m) => m.id === fa.targetId)
+              : null) ||
             targetTribe.members.find(
               (m) => m.id !== fPlayer.id && m.id !== booted.id
-            ) || targetTribe.members.find((m) => m.id !== fPlayer.id);
+            ) ||
+            targetTribe.members.find((m) => m.id !== fPlayer.id);
           if (stealFrom) removeOneVote = true;
           extraVoteTargetName = extraTarget.name;
+          extraVotePlayerId = fPlayer.id;
           roundLogs.push(
             `✨ Day ${currentDay}: ${fPlayer.name} plays Steal-a-Vote${stealFrom ? ` on ${stealFrom.name}` : ""} and votes for ${extraTarget.name}!`
+          );
+        } else if (advName === "Block-a-Vote") {
+          const blockTarget =
+            (fa.targetId
+              ? targetTribe.members.find((m) => m.id === fa.targetId)
+              : null) ||
+            targetTribe.members.find((m) => m.id !== fPlayer.id);
+          if (blockTarget) removeOneVote = true;
+          roundLogs.push(
+            `🚫 Day ${currentDay}: ${fPlayer.name} plays Block-a-Vote${blockTarget ? ` on ${blockTarget.name}` : ""}!`
           );
         } else if (advName === "Block-a-Vote") {
           const blocked =
@@ -1491,7 +1543,8 @@ export default function ActiveSeasonView({
           }
         }
       }
-      setForcedAdvantage(null);
+      }
+      setForcedAdvantages([]);
     } else if (
       defensiveAdv &&
       scored.length > 1 &&
@@ -1659,22 +1712,22 @@ export default function ActiveSeasonView({
     }
     if (extraVoteTargetName) {
       votes.push(extraVoteTargetName);
-      if (forcedAdvantage) {
-        const existing = voterMap[forcedAdvantage.playerId];
-        voterMap[forcedAdvantage.playerId] = existing
+      if (extraVotePlayerId) {
+        const existing = voterMap[extraVotePlayerId];
+        voterMap[extraVotePlayerId] = existing
           ? `${existing} / ${extraVoteTargetName}`
           : extraVoteTargetName;
       }
     }
-    if (forcedAdvantage) {
-      const adv = forcedAdvantage.advantage;
+    for (const fa of forcedAdvantages) {
+      const adv = fa.advantage;
       if (adv === "Bank Your Vote") {
-        voterMap[forcedAdvantage.playerId] = "Banked";
+        voterMap[fa.playerId] = "Banked";
       } else if (adv === "Safety Without Power") {
-        voterMap[forcedAdvantage.playerId] = "Safety";
+        voterMap[fa.playerId] = "Safety";
       } else if (adv === "Shot in the Dark") {
-        voterMap[forcedAdvantage.playerId] =
-          idolCanceledTarget?.id === forcedAdvantage.playerId
+        voterMap[fa.playerId] =
+          idolCanceledTarget?.id === fa.playerId
             ? "Shot (Safe)"
             : "Shot (No Vote)";
       }
@@ -1725,8 +1778,12 @@ export default function ActiveSeasonView({
         voters
           .filter((v) => !tiedNames.includes(v.name))
           .forEach((v) => {
+            const origName = voterMap[v.id];
+            const origTarget = revotePool.find((m) => m.name === origName);
             const pick =
-              revotePool[Math.floor(Math.random() * revotePool.length)];
+              origTarget && Math.random() < 0.85
+                ? origTarget
+                : revotePool[Math.floor(Math.random() * revotePool.length)];
             revoteVoterMap![v.id] = pick.name;
             revoteCounts[pick.name] = (revoteCounts[pick.name] || 0) + 1;
           });
@@ -1882,8 +1939,8 @@ export default function ActiveSeasonView({
       ? ` and the ${jurorNum}${jurorSuffix} member of our jury`
       : "";
     const hostLine = isNonElimination
-      ? `🛡️ ${hostLabel}: "Non-Elimination Twist! ${reveal.booted.name} received the most votes, but nobody is going home tonight."`
-      : ` ${hostLabel}: "The ${nth} person voted out of Survivor ${seasonName}${juryPhrase}: ${reveal.booted.name}."${reasonTag}`;
+      ? `Day ${reveal.day}: 🛡️ ${hostLabel}: "Non-Elimination Twist! ${reveal.booted.name} received the most votes, but nobody is going home tonight."`
+      : `Day ${reveal.day}: 🔥 ${hostLabel}: "The ${nth} person voted out of Survivor ${seasonName}${juryPhrase}: ${reveal.booted.name}."${reasonTag}`;
 
     // Award +0.2 resumeScore to voters in the majority
     setResumeScores((prev) => {
@@ -1908,9 +1965,19 @@ export default function ActiveSeasonView({
 
     const canceledName = reveal.idolCanceledTarget?.name ?? null;
     const tallyCounts: Record<string, number> = {};
-    Object.values(reveal.voterMap).forEach((name) => {
-      if (canceledName && name === canceledName) return;
-      tallyCounts[name] = (tallyCounts[name] || 0) + 1;
+    Object.values(reveal.voterMap).forEach((raw) => {
+      if (
+        raw === "Banked" ||
+        raw === "Safety" ||
+        raw === "Shot (Safe)" ||
+        raw === "Shot (No Vote)"
+      ) {
+        return;
+      }
+      raw.split(" / ").forEach((name) => {
+        if (canceledName && name === canceledName) return;
+        tallyCounts[name] = (tallyCounts[name] || 0) + 1;
+      });
     });
     const voteSummary = Object.values(tallyCounts)
       .sort((a, b) => b - a)
@@ -1941,12 +2008,36 @@ export default function ActiveSeasonView({
 
     setLastRoundVotes((prev) => ({ ...prev, ...reveal.voterMap }));
     if (!isNonElimination && reveal.booted) {
-      setTribes((prev) =>
-        prev.map((t) => ({
+      setTribes((prev) => {
+        const updated = prev.map((t) => ({
           ...t,
           members: t.members.filter((m) => m.id !== reveal.booted.id),
-        }))
-      );
+        }));
+        const newRemaining = updated.flatMap((t) => t.members);
+        if (
+          !isMerged &&
+          setup &&
+          pendingTribalTribeId === null &&
+          newRemaining.length <= setup.mergeAt &&
+          newRemaining.length > finalCount
+        ) {
+          setIsMerged(true);
+          setLogs((l) => [
+            `🤝 Merge Phase! The remaining ${newRemaining.length} castaways have merged into one tribe.`,
+            ...l,
+          ]);
+          return [
+            {
+              id: 99,
+              name: setup?.mergeName?.trim() || "Merged Tribe",
+              color: setup.mergeColor || "#D49B2A",
+              logoUrl: "",
+              members: newRemaining,
+            },
+          ];
+        }
+        return updated;
+      });
     }
     if (!isNonElimination) {
       setEliminated((prev) => [
@@ -2362,7 +2453,15 @@ export default function ActiveSeasonView({
           {roundSnapshot && phase === "camp" && (
             <button
               type="button"
-              onClick={handleRedoRound}
+              onClick={() =>
+                setPendingDirectorConfirm({
+                  title: "Redo Round",
+                  message:
+                    "Are you sure you want to undo the last round and restore the previous state?",
+                  confirmLabel: "Redo Round",
+                  onConfirm: handleRedoRound,
+                })
+              }
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#D49B2A]/40 bg-[#152216]/80 hover:bg-[#1d301e] px-3.5 py-2.5 text-xs font-semibold text-[#D49B2A] transition"
               title="Undo the last round and replay it"
             >
@@ -2395,7 +2494,15 @@ export default function ActiveSeasonView({
 
           <button
             type="button"
-            onClick={handleSaveSimulation}
+            onClick={() =>
+              setPendingDirectorConfirm({
+                title: "Save Simulation",
+                message:
+                  "Are you sure you want to save your current simulation progress?",
+                confirmLabel: "Save",
+                onConfirm: handleSaveSimulation,
+              })
+            }
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition ${
               saveStatus === "saved"
                 ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
@@ -2422,7 +2529,15 @@ export default function ActiveSeasonView({
               </span>
               <button
                 type="button"
-                onClick={handleDeleteSimulation}
+                onClick={() =>
+                  setPendingDirectorConfirm({
+                    title: "Delete Simulation",
+                    message:
+                      "Are you sure you want to permanently delete this simulation? This cannot be undone.",
+                    confirmLabel: "Delete",
+                    onConfirm: handleDeleteSimulation,
+                  })
+                }
                 className="rounded-lg bg-red-600 hover:bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white transition"
               >
                 Confirm
@@ -3067,6 +3182,18 @@ export default function ActiveSeasonView({
               {directorTab === "alliances" && (
                 <div className="space-y-3">
                   <div className="flex gap-2">
+                    <select
+                      value={newAllianceFounderId || remaining[0]?.id || ""}
+                      onChange={(e) => setNewAllianceFounderId(e.target.value)}
+                      className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                      title="Alliance Founder"
+                    >
+                      {remaining.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          Founder: {m.name}
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="text"
                       value={newAllianceName}
@@ -3076,7 +3203,14 @@ export default function ActiveSeasonView({
                     />
                     <button
                       type="button"
-                      onClick={handleCreateAlliance}
+                      onClick={() =>
+                        setPendingDirectorConfirm({
+                          title: "Create Alliance",
+                          message: `Are you sure you want to create the alliance "${newAllianceName.trim() || "New Alliance"}"?`,
+                          confirmLabel: "Create",
+                          onConfirm: handleCreateAlliance,
+                        })
+                      }
                       className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3 py-1.5 text-xs font-bold text-white"
                     >
                       Create
@@ -3470,11 +3604,21 @@ export default function ActiveSeasonView({
                             : relDirection === "a-to-b"
                               ? `${a}::${b}::one`
                               : `${b}::${a}::one`;
-                        setRelationships((prev) => ({ ...prev, [key]: relType }));
-                        setRelationshipRounds((prev) => ({
-                          ...prev,
-                          [key]: round,
-                        }));
+                        setPendingDirectorConfirm({
+                          title: "Set Relationship",
+                          message: `Are you sure you want to set this "${relType}" relationship?`,
+                          confirmLabel: "Set Relationship",
+                          onConfirm: () => {
+                            setRelationships((prev) => ({
+                              ...prev,
+                              [key]: relType,
+                            }));
+                            setRelationshipRounds((prev) => ({
+                              ...prev,
+                              [key]: round,
+                            }));
+                          },
+                        });
                       }}
                       className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-1.5 text-xs font-bold text-white"
                     >
@@ -3785,10 +3929,16 @@ export default function ActiveSeasonView({
                   <button
                     type="button"
                     onClick={() =>
-                      handleGrantAdvantage(
-                        selectedPlayerId || remaining[0]?.id || "",
-                        selectedAdvantage
-                      )
+                      setPendingDirectorConfirm({
+                        title: "Grant Advantage",
+                        message: `Are you sure you want to grant "${selectedAdvantage}"?`,
+                        confirmLabel: "Grant Advantage",
+                        onConfirm: () =>
+                          handleGrantAdvantage(
+                            selectedPlayerId || remaining[0]?.id || "",
+                            selectedAdvantage
+                          ),
+                      })
                     }
                     className="rounded-lg bg-[#D49B2A] hover:bg-[#e0a835] px-3.5 py-1.5 text-xs font-bold text-[#0c120d]"
                   >
@@ -3968,18 +4118,28 @@ export default function ActiveSeasonView({
                           setEliminated((prev) =>
                             prev.filter((e) => e.char.id !== found.char.id)
                           );
-                          setTribes((prev) =>
-                            prev.map((t) =>
-                              t.id === tObj.id
-                                ? { ...t, members: [...t.members, found.char] }
-                                : t
-                            )
-                          );
-                          setLogs((prev) => [
-                            `🔄 Returnee Twist: ${found.char.name} returns to the game and joins ${tObj.name}!`,
-                            ...prev,
-                          ]);
-                          setReturneeId("");
+                          setPendingDirectorConfirm({
+                            title: "Bring Back Castaway",
+                            message: `Are you sure you want to bring ${found.char.name} back to ${tObj.name}?`,
+                            confirmLabel: "Bring Back",
+                            onConfirm: () => {
+                              setEliminated((prev) =>
+                                prev.filter((e) => e.char.id !== found.char.id)
+                              );
+                              setTribes((prev) =>
+                                prev.map((t) =>
+                                  t.id === tObj.id
+                                    ? { ...t, members: [...t.members, found.char] }
+                                    : t
+                                )
+                              );
+                              setLogs((prev) => [
+                                `🔄 Returnee Twist: ${found.char.name} returns to the game and joins ${tObj.name}!`,
+                                ...prev,
+                              ]);
+                              setReturneeId("");
+                            },
+                          });
                         }}
                         className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-1.5 text-xs font-bold text-white"
                       >
@@ -4013,9 +4173,14 @@ export default function ActiveSeasonView({
                       type="button"
                       disabled={isMerged}
                       onClick={() => {
-                        const shuffled = [...remaining].sort(
-                          () => Math.random() - 0.5
-                        );
+                        setPendingDirectorConfirm({
+                          title: "Execute Tribe Swap",
+                          message: `Are you sure you want to randomly shuffle all active castaways into ${swapTribeCount} tribes?`,
+                          confirmLabel: "Execute Swap",
+                          onConfirm: () => {
+                            const shuffled = [...remaining].sort(
+                              () => Math.random() - 0.5
+                            );
                         const baseTribes = [
                           tribes[0] ?? {
                             id: 1,
@@ -4060,6 +4225,8 @@ export default function ActiveSeasonView({
                           `🔀 Tribe Swap! Castaways have been swapped into ${swapTribeCount} tribes.`,
                           ...prev,
                         ]);
+                          },
+                        });
                       }}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#C84B22] hover:bg-[#d9562b] disabled:opacity-40 px-3.5 py-1.5 text-xs font-bold text-white"
                     >
@@ -4069,21 +4236,36 @@ export default function ActiveSeasonView({
                     <button
                       type="button"
                       disabled={isMerged}
+                      onClick={() => setConfirmTribeSwap(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B724D] hover:bg-[#5b875d] disabled:opacity-40 px-3.5 py-1.5 text-xs font-bold text-white"
+                    >
+                      Confirm New Tribes
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isMerged}
                       onClick={() => {
-                        setIsMerged(true);
-                        setTribes([
-                          {
-                            id: 99,
-                            name: "Merged Tribe",
-                            color: setup?.mergeColor || "#D49B2A",
-                            logoUrl: "",
-                            members: remaining,
+                        setPendingDirectorConfirm({
+                          title: "Merge Tribes",
+                          message: `Are you sure you want to merge all ${remaining.length} remaining castaways into one tribe?`,
+                          confirmLabel: "Merge Tribes",
+                          onConfirm: () => {
+                            setIsMerged(true);
+                            setTribes([
+                              {
+                                id: 99,
+                                name: setup?.mergeName?.trim() || "Merged Tribe",
+                                color: setup?.mergeColor || "#D49B2A",
+                                logoUrl: "",
+                                members: remaining,
+                              },
+                            ]);
+                            setLogs((prev) => [
+                              `🤝 Merge Phase! All ${remaining.length} remaining castaways have manually merged into one tribe.`,
+                              ...prev,
+                            ]);
                           },
-                        ]);
-                        setLogs((prev) => [
-                          `🤝 Merge Phase! All ${remaining.length} remaining castaways have manually merged into one tribe.`,
-                          ...prev,
-                        ]);
+                        });
                       }}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#D49B2A]/50 bg-[#D49B2A]/15 hover:bg-[#D49B2A]/25 disabled:opacity-40 px-3.5 py-1.5 text-xs font-bold text-[#f2ca68] transition"
                     >
@@ -4728,15 +4910,110 @@ export default function ActiveSeasonView({
                                       : 2;
                                 return rank(a) - rank(b);
                               });
+                            const nonMembers = targetTribe.members.filter(
+                              (m) =>
+                                m.id !== tribalContext.immuneId &&
+                                !al.members.includes(m.id)
+                            );
+                            const consensusTarget = [...nonMembers].sort(
+                              (a, b) =>
+                                b.physical +
+                                b.strategy -
+                                b.social * 0.2 -
+                                (a.physical + a.strategy - a.social * 0.2)
+                            )[0];
+                            const coreCount = sortedIds.filter((id) =>
+                              (al.coreMembers || []).includes(id)
+                            ).length;
+                            const likelihoodPct = Math.min(
+                              95,
+                              Math.max(
+                                45,
+                                Math.round(
+                                  60 +
+                                    (coreCount / Math.max(1, sortedIds.length)) *
+                                      25 +
+                                    (consensusTarget
+                                      ? (consensusTarget.physical +
+                                          consensusTarget.strategy) *
+                                        0.8
+                                      : 0)
+                                )
+                              )
+                            );
+                            const likelihoodLabel =
+                              likelihoodPct >= 80
+                                ? "High"
+                                : likelihoodPct >= 60
+                                  ? "Moderate"
+                                  : "Uncertain";
                             return (
                               <div
                                 key={al.id}
-                                className="rounded-xl bg-[#142214]/65 border border-[#4B724D]/30 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
+                                className="rounded-xl bg-[#142214]/65 border border-[#4B724D]/30 px-3 py-2 text-xs"
                               >
-                                <span className="font-bold text-[#D49B2A]">
-                                  {al.name}
-                                </span>
-                                <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-[#D49B2A]">
+                                      {al.name}
+                                    </span>
+                                    {consensusTarget && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const memberRelations = sortedIds
+                                            .map((id) => {
+                                              const m = targetTribe.members.find(
+                                                (x) => x.id === id
+                                              );
+                                              if (!m) return null;
+                                              const mutualKey = [
+                                                m.id,
+                                                consensusTarget.id,
+                                              ]
+                                                .sort()
+                                                .join("::");
+                                              const oneA = `${m.id}::${consensusTarget.id}::one`;
+                                              const oneB = `${consensusTarget.id}::${m.id}::one`;
+                                              const rel =
+                                                relationships[mutualKey] ||
+                                                relationships[oneA] ||
+                                                relationships[oneB] ||
+                                                "Neutral";
+                                              return {
+                                                memberName: m.name,
+                                                relation: rel,
+                                              };
+                                            })
+                                            .filter(
+                                              (
+                                                x
+                                              ): x is {
+                                                memberName: string;
+                                                relation: string;
+                                              } => Boolean(x)
+                                            );
+                                          setConsensusModal({
+                                            allianceName: al.name,
+                                            targetName: consensusTarget.name,
+                                            targetPhysical:
+                                              consensusTarget.physical,
+                                            targetStrategy:
+                                              consensusTarget.strategy,
+                                            likelihoodPct,
+                                            likelihoodLabel,
+                                            coreCount,
+                                            totalMembers: sortedIds.length,
+                                            memberRelations,
+                                          });
+                                        }}
+                                        className="rounded-md border border-[#D49B2A]/40 bg-[#D49B2A]/10 hover:bg-[#D49B2A]/20 px-2 py-0.5 text-[10px] font-semibold text-[#f2ca68] transition"
+                                      >
+                                        🎯 Consensus Target
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
                                   {sortedIds.map((id) => {
                                     const member = targetTribe.members.find(
                                       (m) => m.id === id
@@ -4777,6 +5054,7 @@ export default function ActiveSeasonView({
                                       </div>
                                     );
                                   })}
+                                  </div>
                                 </div>
                               </div>
                             );
@@ -4978,22 +5256,44 @@ export default function ActiveSeasonView({
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         {tribalHolders.map((holder) =>
                           (advantages[holder.id] || []).map((adv) => {
-                            const isSelected =
-                              forcedAdvantage?.playerId === holder.id &&
-                              forcedAdvantage?.advantage === adv;
+                            const selectedEntry = forcedAdvantages.find(
+                              (fa) =>
+                                fa.playerId === holder.id &&
+                                fa.advantage === adv
+                            );
+                            const isSelected = Boolean(selectedEntry);
+                            const advColor = [
+                              "Extra Vote",
+                              "Steal-a-Vote",
+                              "Block-a-Vote",
+                              "Bank Your Vote",
+                            ].includes(adv)
+                              ? "#38BDF8"
+                              : [
+                                    "Safety Without Power",
+                                    "Shot in the Dark",
+                                    "Knowledge is Power",
+                                  ].includes(adv)
+                                ? "#C084FC"
+                                : "#D49B2A";
+                            const needsTarget = [
+                              "Extra Vote",
+                              "Steal-a-Vote",
+                              "Block-a-Vote",
+                            ].includes(adv);
                             return (
                               <div
                                 key={`${holder.id}-${adv}`}
-                                className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition"
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition"
                                 style={
                                   isSelected
                                     ? {
-                                        borderColor: "#D49B2A",
-                                        backgroundColor: "rgba(212, 155, 42, 0.15)",
+                                        borderColor: advColor,
+                                        backgroundColor: `${advColor}22`,
                                       }
                                     : {
-                                        borderColor: `${targetTribe.color}55`,
-                                        backgroundColor: `${targetTribe.color}18`,
+                                        borderColor: `${advColor}55`,
+                                        backgroundColor: `${advColor}10`,
                                       }
                                 }
                               >
@@ -5017,28 +5317,88 @@ export default function ActiveSeasonView({
                                     <p className="font-medium text-[#f2efe9] truncate">
                                       {holder.name}
                                     </p>
-                                    <p className="text-[10px] text-[#D49B2A] truncate">
+                                    <p
+                                      className="text-[10px] font-semibold truncate"
+                                      style={{ color: advColor }}
+                                    >
                                       {adv}
                                     </p>
                                   </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setForcedAdvantage(
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {needsTarget && (
+                                    <select
+                                      value={selectedEntry?.targetId || ""}
+                                      onChange={(e) => {
+                                        const tId = e.target.value || undefined;
+                                        setForcedAdvantages((prev) =>
+                                          isSelected
+                                            ? prev.map((fa) =>
+                                                fa.playerId === holder.id &&
+                                                fa.advantage === adv
+                                                  ? { ...fa, targetId: tId }
+                                                  : fa
+                                              )
+                                            : [
+                                                ...prev,
+                                                {
+                                                  playerId: holder.id,
+                                                  advantage: adv,
+                                                  targetId: tId,
+                                                },
+                                              ]
+                                        );
+                                      }}
+                                      className="torch-input rounded-lg px-2 py-1 text-[11px] text-[#f2efe9]"
+                                      title="Target castaway"
+                                    >
+                                      <option value="">Target: Auto</option>
+                                      {targetTribe.members
+                                        .filter((m) => m.id !== holder.id)
+                                        .map((m) => (
+                                          <option key={m.id} value={m.id}>
+                                            {m.name}
+                                          </option>
+                                        ))}
+                                    </select>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setForcedAdvantages((prev) =>
+                                        isSelected
+                                          ? prev.filter(
+                                              (fa) =>
+                                                !(
+                                                  fa.playerId === holder.id &&
+                                                  fa.advantage === adv
+                                                )
+                                            )
+                                          : [
+                                              ...prev,
+                                              {
+                                                playerId: holder.id,
+                                                advantage: adv,
+                                              },
+                                            ]
+                                      )
+                                    }
+                                    className="rounded-lg px-2.5 py-1 text-[11px] font-bold shrink-0 transition"
+                                    style={
                                       isSelected
-                                        ? null
-                                        : { playerId: holder.id, advantage: adv }
-                                    )
-                                  }
-                                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold shrink-0 transition ${
-                                    isSelected
-                                      ? "bg-[#D49B2A] text-[#0c120d]"
-                                      : "border border-[#D49B2A]/50 text-[#f2ca68] hover:bg-[#D49B2A]/20"
-                                  }`}
-                                >
-                                  {isSelected ? "Playing ✓" : "Play"}
-                                </button>
+                                        ? {
+                                            backgroundColor: advColor,
+                                            color: "#0c120d",
+                                          }
+                                        : {
+                                            border: `1px solid ${advColor}80`,
+                                            color: advColor,
+                                          }
+                                    }
+                                  >
+                                    {isSelected ? "Playing ✓" : "Play"}
+                                  </button>
+                                </div>
                               </div>
                             );
                           })
@@ -5251,21 +5611,23 @@ export default function ActiveSeasonView({
                             style={{
                               borderColor: isNonElim
                                 ? "#71717a"
-                                : tribes.find((t) =>
-                                    t.members.some(
-                                      (m) =>
-                                        m.id === h.eliminatedId ||
-                                        m.name === h.eliminatedName
-                                    )
-                                  )?.color ||
-                                  setup?.tribes.find((t) =>
-                                    t.members.some(
-                                      (m) =>
-                                        m.id === h.eliminatedId ||
-                                        m.name === h.eliminatedName
-                                    )
-                                  )?.color ||
-                                  h.tribeColor,
+                                : h.tribeName === "Merged Tribe"
+                                  ? setup?.mergeColor || h.tribeColor || "#D49B2A"
+                                  : tribes.find((t) =>
+                                      t.members.some(
+                                        (m) =>
+                                          m.id === h.eliminatedId ||
+                                          m.name === h.eliminatedName
+                                      )
+                                    )?.color ||
+                                    setup?.tribes.find((t) =>
+                                      t.members.some(
+                                        (m) =>
+                                          m.id === h.eliminatedId ||
+                                          m.name === h.eliminatedName
+                                      )
+                                    )?.color ||
+                                    h.tribeColor,
                             }}
                             title={
                               isNonElim
@@ -5289,21 +5651,23 @@ export default function ActiveSeasonView({
                           className="font-bold truncate"
                           style={{
                             color:
-                              tribes.find((t) =>
-                                t.members.some(
-                                  (m) =>
-                                    m.id === h.eliminatedId ||
-                                    m.name === h.eliminatedName
-                                )
-                              )?.color ||
-                              setup?.tribes.find((t) =>
-                                t.members.some(
-                                  (m) =>
-                                    m.id === h.eliminatedId ||
-                                    m.name === h.eliminatedName
-                                )
-                              )?.color ||
-                              h.tribeColor,
+                              h.tribeName === "Merged Tribe"
+                                ? setup?.mergeColor || h.tribeColor || "#D49B2A"
+                                : tribes.find((t) =>
+                                    t.members.some(
+                                      (m) =>
+                                        m.id === h.eliminatedId ||
+                                        m.name === h.eliminatedName
+                                    )
+                                  )?.color ||
+                                  setup?.tribes.find((t) =>
+                                    t.members.some(
+                                      (m) =>
+                                        m.id === h.eliminatedId ||
+                                        m.name === h.eliminatedName
+                                    )
+                                  )?.color ||
+                                  h.tribeColor,
                           }}
                         >
                           {h.eliminatedName.split(" ")[0]}
@@ -5520,7 +5884,15 @@ export default function ActiveSeasonView({
                                   : undefined
                               }
                             >
-                              {votedFor.split(" ")[0]}
+                              {(() => {
+                                const parts = votedFor
+                                  .split(" / ")
+                                  .map((p) => p.split(" ")[0]);
+                                return parts.length === 2 &&
+                                  parts[0] === parts[1]
+                                  ? `${parts[0]} (x2)`
+                                  : parts.join(" / ");
+                              })()}
                               {revoteMap && (
                                 <span className="text-[#a7b5a6] font-normal">
                                   {" "}
@@ -5896,6 +6268,104 @@ export default function ActiveSeasonView({
         onCancel={() => setConfirmRestart(false)}
         onConfirm={handleRestartSeason}
       />
+      <ConfirmModal
+        open={confirmTribeSwap}
+        title="Confirm New Tribes"
+        message="Are you sure you want to lock in these new tribes? This will add a tribe flag for every active castaway."
+        confirmLabel="Confirm Tribes"
+        danger={false}
+        onCancel={() => setConfirmTribeSwap(false)}
+        onConfirm={() => {
+          setTribeHistory((prev) => {
+            const updated = { ...prev };
+            tribes.forEach((t) => {
+              t.members.forEach((m) => {
+                const hist = updated[m.id] || [];
+                updated[m.id] = [...hist, t.color];
+              });
+            });
+            return updated;
+          });
+          setConfirmTribeSwap(false);
+        }}
+      />
+      <ConfirmModal
+        open={Boolean(pendingDirectorConfirm)}
+        title={pendingDirectorConfirm?.title || ""}
+        message={pendingDirectorConfirm?.message || ""}
+        confirmLabel={pendingDirectorConfirm?.confirmLabel || "Confirm"}
+        danger={false}
+        onCancel={() => setPendingDirectorConfirm(null)}
+        onConfirm={() => {
+          pendingDirectorConfirm?.onConfirm();
+          setPendingDirectorConfirm(null);
+        }}
+      />
+      {consensusModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setConsensusModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#D49B2A]/40 bg-[#0d170e] p-5 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                  {consensusModal.allianceName}
+                </p>
+                <h3 className="text-sm font-bold text-red-300">
+                  🎯 Consensus Target: {consensusModal.targetName}
+                </h3>
+              </div>
+              <span className="rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#f2ca68]">
+                {consensusModal.likelihoodPct}% ({consensusModal.likelihoodLabel})
+              </span>
+            </div>
+            <p className="text-xs text-[#c4cfc3]">
+              <strong>Why:</strong> {consensusModal.targetName} is outside the
+              alliance and carries the highest combined challenge &amp; strategic
+              threat (P:{consensusModal.targetPhysical} · ST:
+              {consensusModal.targetStrategy}).
+            </p>
+            <p className="text-xs text-[#c4cfc3]">
+              <strong>Outlook:</strong> With {consensusModal.coreCount} core
+              member{consensusModal.coreCount === 1 ? "" : "s"} out of{" "}
+              {consensusModal.totalMembers}, the alliance has a{" "}
+              <strong>{consensusModal.likelihoodLabel.toLowerCase()}</strong>{" "}
+              chance of sticking together on this vote.
+            </p>
+            <div className="space-y-1.5 pt-1 border-t border-white/10">
+              <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                Relationships with {consensusModal.targetName}
+              </p>
+              <div className="space-y-1">
+                {consensusModal.memberRelations.map((mr) => (
+                  <div
+                    key={mr.memberName}
+                    className="flex items-center justify-between rounded-lg bg-[#142214]/70 px-2.5 py-1 text-xs"
+                  >
+                    <span className="text-[#f2efe9]">{mr.memberName}</span>
+                    <span className="text-[11px] font-semibold text-[#D49B2A]">
+                      {mr.relation}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setConsensusModal(null)}
+                className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-1.5 text-xs font-bold text-white"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <Toast message={toastMsg} />
     </div>
   );

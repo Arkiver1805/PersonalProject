@@ -155,6 +155,27 @@ export default function AdminView({
   const [confirmDeleteUser, setConfirmDeleteUser] =
     useState<AdminUserRow | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [activityMetric, setActivityMetric] = useState<
+    "simulations" | "newCasts" | "signups"
+  >("simulations");
+  const [activity7d, setActivity7d] = useState<
+    { date: string; simulations: number; newCasts: number; signups: number }[]
+  >([]);
+  const [castBalance, setCastBalance] = useState<{
+    highThreat: number;
+    underTheRadar: number;
+    balanced: number;
+    goat: number;
+    avgPhy: string;
+    avgSoc: string;
+    avgStr: string;
+    tableCounts: {
+      users: number;
+      characters: number;
+      seasons: number;
+      auditLogs: number;
+    };
+  } | null>(null);
 
   function showToast(msg: string) {
     setToastMsg(msg);
@@ -169,6 +190,8 @@ export default function AdminView({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load admin data");
       setUsers(data.users || []);
+      setActivity7d(data.activity7d || []);
+      setCastBalance(data.castBalance || null);
       setStats(
         data.stats || {
           totalUsers: 0,
@@ -627,22 +650,68 @@ export default function AdminView({
                   System Audit Log
                 </h2>
                 <div className="space-y-1.5">
-                  {auditLogs.slice(0, 4).map((log) => (
-                    <div
-                      key={log.id}
-                      className="flex items-center justify-between text-[11px] text-[#c4cfc3]"
-                    >
-                      <span className="truncate pr-2">
-                        <span className="text-[#D49B2A] font-semibold">
-                          {log.action}
-                        </span>{" "}
-                        {log.target}
-                      </span>
-                      <span className="text-[10px] text-[#a7b5a6] shrink-0">
-                        {log.created_at.slice(11, 16)}
-                      </span>
-                    </div>
-                  ))}
+                  {auditLogs.slice(0, 4).map((log) => {
+                    const libMatch = libraryItems.find(
+                      (i) => i.id === log.target
+                    );
+                    const userMatch = users.find((u) => u.id === log.target);
+                    const targetLabel =
+                      libMatch?.name || userMatch?.username || null;
+                    const formatAction = () => {
+                      const act = log.action.toUpperCase();
+                      if (act.includes("FEATURE")) {
+                        return targetLabel
+                          ? `Featured "${targetLabel}" in Public Library`
+                          : "Featured a character in Public Library";
+                      }
+                      if (act.includes("UNFEATURE")) {
+                        return targetLabel
+                          ? `Unfeatured "${targetLabel}" in Public Library`
+                          : "Unfeatured a character in Public Library";
+                      }
+                      if (act.includes("APPROVE")) {
+                        return targetLabel
+                          ? `Approved "${targetLabel}" for Public Library`
+                          : "Approved a character for Public Library";
+                      }
+                      if (act.includes("REJECT")) {
+                        return targetLabel
+                          ? `Rejected "${targetLabel}" from Public Library`
+                          : "Rejected a character from Public Library";
+                      }
+                      if (act.includes("RULE") || act.includes("WEIGHT")) {
+                        return "Updated Global Merge weights";
+                      }
+                      if (act.includes("BAN")) {
+                        return targetLabel
+                          ? `Banned user "${targetLabel}"`
+                          : "Banned a user";
+                      }
+                      if (act.includes("ROLE")) {
+                        return targetLabel
+                          ? `Updated role for "${targetLabel}"`
+                          : "Updated user role";
+                      }
+                      const readable = log.action
+                        .replace(/_/g, " ")
+                        .toLowerCase()
+                        .replace(/^\w/, (c) => c.toUpperCase());
+                      return targetLabel
+                        ? `${readable}: "${targetLabel}"`
+                        : readable;
+                    };
+                    return (
+                      <div
+                        key={log.id}
+                        className="flex items-center justify-between text-[11px] text-[#c4cfc3]"
+                      >
+                        <span className="truncate pr-2">{formatAction()}</span>
+                        <span className="text-[10px] text-[#a7b5a6] shrink-0">
+                          {log.created_at.slice(11, 16)}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
                 <button
                   type="button"
@@ -652,6 +721,199 @@ export default function AdminView({
                   View All Audit Logs →
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Bottom 2-Column Analytics Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-5">
+            {/* Left Card: 7-Day Platform Activity */}
+            <div className="torch-glass rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-[#f2efe9]">
+                    7-Day Platform Activity
+                  </h2>
+                  <p className="text-[11px] text-[#a7b5a6]">
+                    Daily counts from local SQLite database
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 rounded-xl border border-[#4B724D]/35 bg-[#0d170e]/70 p-1 text-[10px]">
+                  {(
+                    [
+                      { id: "simulations", label: "Simulations" },
+                      { id: "newCasts", label: "New Casts" },
+                      { id: "signups", label: "Signups" },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setActivityMetric(m.id)}
+                      className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                        activityMetric === m.id
+                          ? "bg-[#D49B2A] text-[#0c120d]"
+                          : "text-[#a7b5a6] hover:text-[#f2efe9]"
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="h-36 flex items-end justify-between gap-2 pt-4">
+                {(() => {
+                  const maxVal = Math.max(
+                    1,
+                    ...activity7d.map((d) => d[activityMetric])
+                  );
+                  return activity7d.map((d) => {
+                    const val = d[activityMetric];
+                    const pct = Math.max(6, Math.round((val / maxVal) * 100));
+                    return (
+                      <div
+                        key={d.date}
+                        className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end"
+                      >
+                        <span className="text-[10px] font-mono text-[#f2ca68]">
+                          {val}
+                        </span>
+                        <div
+                          className="w-full max-w-[32px] rounded-t-lg transition-all"
+                          style={{
+                            height: `${pct}%`,
+                            background:
+                              "linear-gradient(180deg, #D49B2A 0%, #4B724D 100%)",
+                          }}
+                        />
+                        <span className="text-[9px] text-[#a7b5a6]">
+                          {d.date}
+                        </span>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+
+            {/* Right Card: Database Cast Balance */}
+            <div className="torch-glass rounded-2xl p-5 space-y-4">
+              <div>
+                <h2 className="text-sm font-bold text-[#f2efe9]">
+                  Database Cast Balance
+                </h2>
+                <p className="text-[11px] text-[#a7b5a6]">
+                  Threat classification distribution across all castaways
+                </p>
+              </div>
+              {castBalance ? (
+                <>
+                  {(() => {
+                    const total = Math.max(
+                      1,
+                      castBalance.highThreat +
+                        castBalance.underTheRadar +
+                        castBalance.balanced +
+                        castBalance.goat
+                    );
+                    const segs = [
+                      {
+                        label: "High Threat",
+                        count: castBalance.highThreat,
+                        color: "#C84B22",
+                      },
+                      {
+                        label: "Under-the-Radar",
+                        count: castBalance.underTheRadar,
+                        color: "#38BDF8",
+                      },
+                      {
+                        label: "Balanced",
+                        count: castBalance.balanced,
+                        color: "#4B724D",
+                      },
+                      {
+                        label: "Goat",
+                        count: castBalance.goat,
+                        color: "#D49B2A",
+                      },
+                    ];
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="h-4 w-full rounded-full overflow-hidden flex bg-[#0d170e]">
+                          {segs.map((s) =>
+                            s.count > 0 ? (
+                              <div
+                                key={s.label}
+                                style={{
+                                  width: `${(s.count / total) * 100}%`,
+                                  backgroundColor: s.color,
+                                }}
+                                title={`${s.label}: ${s.count}`}
+                              />
+                            ) : null
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-3 text-[11px]">
+                          {segs.map((s) => (
+                            <span
+                              key={s.label}
+                              className="inline-flex items-center gap-1.5 text-[#c4cfc3]"
+                            >
+                              <span
+                                className="h-2.5 w-2.5 rounded-full"
+                                style={{ backgroundColor: s.color }}
+                              />
+                              {s.label}:{" "}
+                              <strong className="text-[#f2efe9]">
+                                {s.count}
+                              </strong>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <div className="rounded-xl bg-[#142214]/70 border border-[#4B724D]/30 p-2.5 text-center">
+                      <p className="text-[10px] text-[#a7b5a6]">Avg PHY</p>
+                      <p className="text-sm font-bold text-[#f2ca68]">
+                        {castBalance.avgPhy}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#142214]/70 border border-[#4B724D]/30 p-2.5 text-center">
+                      <p className="text-[10px] text-[#a7b5a6]">Avg SOC</p>
+                      <p className="text-sm font-bold text-[#f2ca68]">
+                        {castBalance.avgSoc}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#142214]/70 border border-[#4B724D]/30 p-2.5 text-center">
+                      <p className="text-[10px] text-[#a7b5a6]">Avg STR</p>
+                      <p className="text-sm font-bold text-[#f2ca68]">
+                        {castBalance.avgStr}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10 text-[10px] text-[#a7b5a6]">
+                    <span className="font-semibold text-[#f2efe9]">
+                      Database Tables:
+                    </span>
+                    <span className="rounded-full bg-[#142214] border border-white/10 px-2 py-0.5">
+                      Users: {castBalance.tableCounts.users}
+                    </span>
+                    <span className="rounded-full bg-[#142214] border border-white/10 px-2 py-0.5">
+                      Characters: {castBalance.tableCounts.characters}
+                    </span>
+                    <span className="rounded-full bg-[#142214] border border-white/10 px-2 py-0.5">
+                      Seasons: {castBalance.tableCounts.seasons}
+                    </span>
+                    <span className="rounded-full bg-[#142214] border border-white/10 px-2 py-0.5">
+                      Audit Logs: {castBalance.tableCounts.auditLogs}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-[#a7b5a6]">Loading cast balance...</p>
+              )}
             </div>
           </div>
         </div>
@@ -1355,6 +1617,18 @@ export default function AdminView({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                onClick={() => {
+                  handleModerateLibrary(previewItem.id, {
+                    is_featured: previewItem.is_featured ? 0 : 1,
+                  });
+                  setPreviewItem(null);
+                }}
+                className="rounded-lg border border-[#D49B2A]/50 bg-[#D49B2A]/15 hover:bg-[#D49B2A]/25 px-3 py-1.5 text-xs font-semibold text-[#f2ca68]"
+              >
+                {previewItem.is_featured ? "Unfeature" : "Feature"}
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowCreateModal(false)}
                 className="rounded-lg border border-[#4B724D]/40 px-3 py-1.5 text-xs text-[#a7b5a6]"
               >
@@ -1399,6 +1673,18 @@ export default function AdminView({
               className="torch-input w-full rounded-lg px-3 py-2 text-xs text-[#f2efe9]"
             />
             <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleModerateLibrary(previewItem.id, {
+                    is_featured: previewItem.is_featured ? 0 : 1,
+                  });
+                  setPreviewItem(null);
+                }}
+                className="rounded-lg border border-[#D49B2A]/50 bg-[#D49B2A]/15 hover:bg-[#D49B2A]/25 px-3 py-1.5 text-xs font-semibold text-[#f2ca68]"
+              >
+                {previewItem.is_featured ? "Unfeature" : "Feature"}
+              </button>
               <button
                 type="button"
                 onClick={() => setResetTarget(null)}
@@ -1486,6 +1772,18 @@ export default function AdminView({
             </div>
 
             <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleModerateLibrary(previewItem.id, {
+                    is_featured: previewItem.is_featured ? 0 : 1,
+                  });
+                  setPreviewItem(null);
+                }}
+                className="rounded-lg border border-[#D49B2A]/50 bg-[#D49B2A]/15 hover:bg-[#D49B2A]/25 px-3 py-1.5 text-xs font-semibold text-[#f2ca68]"
+              >
+                {previewItem.is_featured ? "Unfeature" : "Feature"}
+              </button>
               <button
                 type="button"
                 onClick={() => {

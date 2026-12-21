@@ -39,8 +39,18 @@ export default function ExplorePage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#0c140c] text-[#f2efe9] px-4 sm:px-8 py-8">
-      <div className="max-w-6xl mx-auto space-y-6">
+    <div className="relative min-h-screen overflow-hidden bg-[#0a120a] text-[#f2efe9] px-4 sm:px-8 py-8">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden"
+      >
+        <div
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: "url('/images/night-beach-bg.jpg')" }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#070d0c]/65 via-[#0d1812]/45 to-[#0a120a]/75" />
+      </div>
+      <div className="relative z-10 max-w-6xl mx-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <Link

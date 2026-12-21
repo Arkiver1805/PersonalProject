@@ -66,6 +66,49 @@ function StarRating({
       <span className="text-[11px] font-mono font-bold text-[#f2efe9] text-right">
         {value}/10
       </span>
+      {pendingCharConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setPendingCharConfirm(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-[#4B724D]/40 bg-[#0d170e] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-[#f2efe9]">
+                {pendingCharConfirm.title}
+              </h3>
+              <p className="text-xs text-[#a7b5a6]">
+                {pendingCharConfirm.message}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingCharConfirm(null)}
+                className="rounded-lg border border-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#a7b5a6] hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  pendingCharConfirm.onConfirm();
+                  setPendingCharConfirm(null);
+                }}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold text-white ${
+                  pendingCharConfirm.danger
+                    ? "bg-[#C84B22] hover:bg-[#d9562b]"
+                    : "bg-[#4B724D] hover:bg-[#5b875d]"
+                }`}
+              >
+                {pendingCharConfirm.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -309,6 +352,13 @@ export default function CharactersView({
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const [pendingCharConfirm, setPendingCharConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
   async function handleDeleteCharacter(id: string) {
     setConfirmDeleteId(id);
   }
@@ -776,7 +826,20 @@ export default function CharactersView({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => handleTogglePublish(selected)}
+                      onClick={() =>
+                        setPendingCharConfirm({
+                          title: selected.is_public
+                            ? "Unpublish Character"
+                            : "Publish to Global Library",
+                          message: selected.is_public
+                            ? `Remove "${selected.name}" from the Public Library?`
+                            : `Submit "${selected.name}" to the Public Library for admin approval?`,
+                          confirmLabel: selected.is_public
+                            ? "Unpublish"
+                            : "Publish",
+                          onConfirm: () => handleTogglePublish(selected),
+                        })
+                      }
                       title={
                         selected.is_public
                           ? "Published in Library (click to unpublish)"
@@ -800,7 +863,15 @@ export default function CharactersView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteCharacter(selected.id)}
+                      onClick={() =>
+                        setPendingCharConfirm({
+                          title: "Delete Character",
+                          message: `Are you sure you want to permanently delete "${selected.name}"?`,
+                          confirmLabel: "Delete",
+                          danger: true,
+                          onConfirm: () => handleDeleteCharacter(selected.id),
+                        })
+                      }
                       title="Delete Character"
                       className="rounded-lg border border-[#C84B22]/50 bg-[#C84B22]/15 p-1.5 text-[#C84B22] hover:bg-[#C84B22]/30 transition"
                     >
@@ -1359,6 +1430,49 @@ export default function CharactersView({
         onCancel={() => setConfirmDeleteId(null)}
         onConfirm={confirmDeleteCharacter}
       />
+      {pendingCharConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setPendingCharConfirm(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-[#4B724D]/40 bg-[#0d170e] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-[#f2efe9]">
+                {pendingCharConfirm.title}
+              </h3>
+              <p className="text-xs text-[#a7b5a6]">
+                {pendingCharConfirm.message}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingCharConfirm(null)}
+                className="rounded-lg border border-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#a7b5a6] hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  pendingCharConfirm.onConfirm();
+                  setPendingCharConfirm(null);
+                }}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold text-white ${
+                  pendingCharConfirm.danger
+                    ? "bg-[#C84B22] hover:bg-[#d9562b]"
+                    : "bg-[#4B724D] hover:bg-[#5b875d]"
+                }`}
+              >
+                {pendingCharConfirm.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

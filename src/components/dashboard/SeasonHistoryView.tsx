@@ -18,7 +18,7 @@ interface SeasonArchive {
 export default function SeasonHistoryView({
   onResumeSeason,
 }: {
-  onResumeSeason?: () => void;
+  onResumeSeason?: (snapshot?: unknown) => void;
 }) {
   const [seasons, setSeasons] = useState<SeasonArchive[]>([]);
   const [search, setSearch] = useState("");
@@ -190,13 +190,7 @@ export default function SeasonHistoryView({
                       onClick={() => {
                         const snap = (selected as { snapshot?: unknown })
                           .snapshot;
-                        if (snap) {
-                          localStorage.setItem(
-                            "simvivor_saved_simulation",
-                            JSON.stringify(snap)
-                          );
-                        }
-                        onResumeSeason();
+                        onResumeSeason(snap);
                       }}
                       className="rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-2 text-xs font-bold text-white transition"
                     >

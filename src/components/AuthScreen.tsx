@@ -54,6 +54,37 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
     setError(null);
   }
 
+  const isSignup = mode === "signup";
+  const displayNameError =
+    isSignup && displayName.length > 0 && !/^[a-zA-Z0-9 _-]{3,24}$/.test(displayName)
+      ? "Must be 3–24 characters (letters, numbers, spaces, _ or -)."
+      : null;
+  const identifierError =
+    isSignup &&
+      email.length > 0 &&
+      !(
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        /^[a-zA-Z0-9_.-]{3,24}$/.test(email)
+      )
+      ? "Enter a valid email or 3–24 character username (letters, numbers, . _ -)."
+      : null;
+  const passwordError =
+    isSignup &&
+      password.length > 0 &&
+      !(
+        password.length >= 8 &&
+        /[A-Z]/.test(password) &&
+        /[a-z]/.test(password) &&
+        /[0-9]/.test(password) &&
+        /[^A-Za-z0-9]/.test(password)
+      )
+      ? "At least 8 chars with uppercase, lowercase, number, and symbol."
+      : null;
+  const confirmPasswordError =
+    isSignup && confirmPassword.length > 0 && confirmPassword !== password
+      ? "Passwords do not match."
+      : null;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -168,7 +199,7 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                 }
                 className="rounded-lg border border-[#4B724D]/60 bg-[#223A21]/40 px-4 py-1.5 text-sm font-medium text-[#f2efe9] hover:border-[#D49B2A]/60 hover:text-[#D49B2A] transition"
               >
-                {mode === "login" ? "Create Account" : "Sign In"}
+                {mode === "login" ? "Create Account" : "Log In"}
               </button>
             )}
           </nav>
@@ -306,7 +337,7 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                       : "border-transparent text-[#8fa08e] hover:text-[#f2efe9]"
                       }`}
                   >
-                    Sign In
+                    Log In
                   </button>
                   <button
                     type="button"
@@ -363,9 +394,15 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                             value={displayName}
                             onChange={(e) => setDisplayName(e.target.value)}
                             placeholder="e.g., Jeff"
-                            className="torch-input w-full rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#667866]"
+                            className={`torch-input w-full rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#667866] ${displayNameError ? "!border-red-500" : ""
+                              }`}
                           />
                         </div>
+                        {displayNameError && (
+                          <p className="mt-1 text-[11px] text-red-400">
+                            {displayNameError}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -398,9 +435,15 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                               : setEmail(e.target.value)
                           }
                           placeholder="e.g., simvivor@gmail.com"
-                          className="torch-input w-full rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#667866]"
+                          className={`torch-input w-full rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#667866] ${identifierError ? "!border-red-500" : ""
+                            }`}
                         />
                       </div>
+                      {identifierError && (
+                        <p className="mt-1 text-[11px] text-red-400">
+                          {identifierError}
+                        </p>
+                      )}
                     </div>
 
                     <div>
@@ -425,7 +468,8 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="••••••••••••"
-                          className="torch-input w-full rounded-xl pl-9 pr-14 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#667866]"
+                          className={`torch-input w-full rounded-xl pl-9 pr-14 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#667866] ${passwordError ? "!border-red-500" : ""
+                            }`}
                         />
                         <button
                           type="button"
@@ -442,6 +486,11 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                           )}
                         </button>
                       </div>
+                      {passwordError && (
+                        <p className="mt-1 text-[11px] text-red-400">
+                          {passwordError}
+                        </p>
+                      )}
                     </div>
 
                     {mode === "signup" && (
@@ -465,9 +514,15 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                               setConfirmPassword(e.target.value)
                             }
                             placeholder="••••••••••••"
-                            className="torch-input w-full rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#667866]"
+                            className={`torch-input w-full rounded-xl pl-9 pr-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#667866] ${confirmPasswordError ? "!border-red-500" : ""
+                              }`}
                           />
                         </div>
+                        {confirmPasswordError && (
+                          <p className="mt-1 text-[11px] text-red-400">
+                            {confirmPasswordError}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -482,7 +537,7 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                             }
                             className="h-3.5 w-3.5 rounded border-[#4B724D] bg-[#0a120a] accent-[#C84B22]"
                           />
-                          Keep me signed in
+                          Keep me logged in
                         </label>
                         <button
                           type="button"
@@ -515,11 +570,11 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                     >
                       {loading
                         ? mode === "login"
-                          ? "Signing In..."
+                          ? "Logging In..."
                           : "Creating Account..."
                         : mode === "login"
-                          ? "Sign In to Simulate"
-                          : "Create Account & Enter Island"}
+                          ? "Log In to Simulate"
+                          : "Create Account"}
                       <ArrowRight className="h-4 w-4" />
                     </button>
 
@@ -558,7 +613,7 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                           onClick={() => switchMode("login")}
                           className="font-medium text-[#C84B22] hover:text-[#D49B2A] transition"
                         >
-                          Sign In
+                          Log In
                         </button>
                       </>
                     )}

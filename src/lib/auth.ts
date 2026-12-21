@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { getDb } from "./db";
 
 export const SESSION_COOKIE_NAME = "simvivor_session";
@@ -78,6 +79,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     return null;
   }
 
+  await connection();
   if (new Date(row.expires_at).getTime() <= Date.now()) {
     deleteSessionByToken(token);
     return null;

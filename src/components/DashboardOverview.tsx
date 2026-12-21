@@ -14,6 +14,14 @@ import AdminView from "./dashboard/AdminView";
 import HowItWorksView from "./dashboard/HowItWorksView";
 import ActiveSeasonView from "./dashboard/ActiveSeasonView";
 import {
+  deleteSavedSimulation,
+  getActiveSimulationId,
+  listSavedSimulations,
+  setActiveSimulationId,
+  upsertSavedSimulation,
+  type SavedSimulationRecord,
+} from "@/lib/activeSimulations";
+import {
   Search,
   Bell,
   HelpCircle,
@@ -131,11 +139,40 @@ export default function DashboardOverview({
           setSystemAnnouncements(data.announcements || []);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [isGuest]);
   const [autoRandomizeCast, setAutoRandomizeCast] = useState(false);
   const [activeSeasonSetup, setActiveSeasonSetup] =
     useState<SimulationSetup | null>(null);
+  const [activeSimulationId, setActiveSimIdState] = useState<string | null>(null);
+  const [savedSimulations, setSavedSimulations] = useState<
+    SavedSimulationRecord[]
+  >(() =>
+    typeof window !== "undefined"
+      ? listSavedSimulations(isGuest ? "guest" : username || "guest")
+      : []
+  );
+  const [topSearch, setTopSearch] = useState("");
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [adminCounts, setAdminCounts] = useState({
+    pendingLibrary: 0,
+    openReports: 0,
+  });
+
+  useEffect(() => {
+    if (currentUser?.role !== "admin") return;
+    fetch("/api/admin/overview")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.stats) {
+          setAdminCounts({
+            pendingLibrary: data.stats.pendingLibrary ?? 0,
+            openReports: data.stats.openReports ?? 0,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.role]);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [savedSimSummary, setSavedSimSummary] = useState<{
     seasonName: string;
@@ -158,35 +195,39 @@ export default function DashboardOverview({
     }[]
   >([]);
   const displayName = username || "Wayne";
+  const simScope = isGuest ? "guest" : username || "guest";
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("simvivor_saved_simulation");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.setup) {
-          setActiveSeasonSetup(parsed.setup);
-          const remainingCount = Array.isArray(parsed.tribes)
-            ? parsed.tribes.reduce(
-              (sum: number, t: { members?: unknown[] }) =>
-                sum + (t.members?.length ?? 0),
-              0
-            )
-            : parsed.setup.tribes?.reduce(
-              (sum: number, t: { members?: unknown[] }) =>
-                sum + (t.members?.length ?? 0),
-              0
-            ) ?? 0;
-          setSavedSimSummary({
-            seasonName:
-              parsed.seasonName || parsed.setup.seasonName || "Untitled Season",
-            day: parsed.currentDay || (parsed.round || 1) * 3,
-            remainingCount,
-            winnerName: parsed.winner?.name,
-            winnerImage: parsed.winner?.image_url,
-            savedAt: parsed.savedAt,
-          });
-        }
+      const list = listSavedSimulations(simScope);
+      const currentId = getActiveSimulationId(simScope);
+      const activeSim =
+        list.find((s) => s.id === currentId) ?? list[0] ?? null;
+      if (activeSim && activeSim.setup) {
+        setActiveSimIdState(activeSim.id);
+        setActiveSeasonSetup(activeSim.setup);
+        const remainingCount = Array.isArray(activeSim.tribes)
+          ? activeSim.tribes.reduce(
+            (sum: number, t: { members?: unknown[] }) =>
+              sum + (t.members?.length ?? 0),
+            0
+          )
+          : activeSim.setup.tribes?.reduce(
+            (sum: number, t: { members?: unknown[] }) =>
+              sum + (t.members?.length ?? 0),
+            0
+          ) ?? 0;
+        setSavedSimSummary({
+          seasonName:
+            activeSim.seasonName ||
+            activeSim.setup.seasonName ||
+            "Untitled Season",
+          day: activeSim.currentDay || (activeSim.round || 1) * 3,
+          remainingCount,
+          winnerName: activeSim.winner?.name,
+          winnerImage: activeSim.winner?.image_url,
+          savedAt: activeSim.savedAt,
+        });
       } else {
         setSavedSimSummary(null);
       }
@@ -224,13 +265,13 @@ export default function DashboardOverview({
               ).length;
               const allianceCount = wId
                 ? (s.snapshot?.alliances || []).filter((a) =>
-                    a.members.includes(wId)
-                  ).length
+                  a.members.includes(wId)
+                ).length
                 : 0;
               const relCount = wId
                 ? Object.keys(s.snapshot?.relationships || {}).filter((k) =>
-                    k.split("::").includes(wId)
-                  ).length
+                  k.split("::").includes(wId)
+                ).length
                 : 0;
               return {
                 seasonName: s.seasonName,
@@ -286,9 +327,55 @@ export default function DashboardOverview({
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7c8e7b]" />
               <input
                 type="text"
+                value={topSearch}
+                onChange={(e) => setTopSearch(e.target.value)}
                 placeholder="Search simulations, players, leaderboards..."
                 className="torch-input w-full rounded-xl pl-9 pr-3.5 py-2 text-xs text-[#f2efe9] placeholder:text-[#7c8e7b]"
               />
+              {topSearch.trim().length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl border border-[#4B724D]/40 bg-[#0d170e] p-2 shadow-2xl space-y-1 max-h-64 overflow-y-auto">
+                  {(() => {
+                    const q = topSearch.trim().toLowerCase();
+                    const simMatches = savedSimulations.filter((s) =>
+                      (s.seasonName || s.setup.seasonName || "")
+                        .toLowerCase()
+                        .includes(q)
+                    );
+                    if (simMatches.length === 0) {
+                      return (
+                        <p className="px-2.5 py-2 text-xs text-[#a7b5a6]">
+                          No matching simulations found.
+                        </p>
+                      );
+                    }
+                    return simMatches.map((sim) => (
+                      <button
+                        key={sim.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveSimulationId(sim.id);
+                          setActiveSimIdState(sim.id);
+                          setActiveSeasonSetup(sim.setup);
+                          setActiveNav("active-season");
+                          setTopSearch("");
+                        }}
+                        className="w-full text-left rounded-lg px-2.5 py-2 text-xs hover:bg-[#142214] flex items-center justify-between gap-2 transition"
+                      >
+                        <span className="font-semibold text-[#f2efe9] truncate">
+                          {sim.seasonName ||
+                            sim.setup.seasonName ||
+                            "Untitled Season"}
+                        </span>
+                        <span className="text-[10px] text-[#D49B2A] shrink-0">
+                          {sim.winner?.name
+                            ? `🏆 ${sim.winner.name}`
+                            : `Day ${sim.currentDay || (sim.round || 1) * 3}`}
+                        </span>
+                      </button>
+                    ));
+                  })()}
+                </div>
+              )}
             </div>
           </div>
 
@@ -327,11 +414,12 @@ export default function DashboardOverview({
               </div>
               <button
                 type="button"
-                onClick={onLogout}
-                title="Sign Out"
-                className="ml-1 rounded-lg p-1.5 text-[#a7b5a6] hover:bg-[#C84B22]/20 hover:text-[#C84B22] transition"
+                onClick={() => setShowLogoutConfirm(true)}
+                title="Log Out"
+                className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#142214]/70 px-2.5 py-1.5 text-[11px] font-semibold text-[#a7b5a6] hover:border-[#C84B22]/50 hover:bg-[#C84B22]/15 hover:text-[#f2efe9] transition"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-3.5 w-3.5 text-[#C84B22]" />
+                <span>Log Out</span>
               </button>
             </div>
           </div>
@@ -350,17 +438,21 @@ export default function DashboardOverview({
                 </p>
                 <ul className="space-y-1">
                   {[
-                    { id: "admin", label: "System Overview", icon: Home },
+                    { id: "admin", label: "Overview", icon: Home },
                     { id: "admin-accounts", label: "Users & Roles", icon: Users },
                     {
                       id: "admin-library",
                       label: "Library Queue",
                       icon: BookOpen,
+                      badge: adminCounts.pendingLibrary,
+                      badgeClass: "bg-[#D49B2A]/20 text-[#f2ca68]",
                     },
                     {
                       id: "admin-reports",
                       label: "Reports & Flags",
                       icon: Flag,
+                      badge: adminCounts.openReports,
+                      badgeClass: "bg-[#C84B22]/25 text-[#fca5a5]",
                     },
                     {
                       id: "admin-announcements",
@@ -397,16 +489,29 @@ export default function DashboardOverview({
                             />
                             {item.label}
                           </span>
-                          {isActive && (
-                            <span className="rounded bg-[#C84B22]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#C84B22]">
-                              Active
-                            </span>
-                          )}
+                          {"badge" in item &&
+                            typeof item.badge === "number" &&
+                            item.badge > 0 && (
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${item.badgeClass}`}
+                              >
+                                {item.badge}
+                              </span>
+                            )}
                         </button>
                       </li>
                     );
                   })}
                 </ul>
+                <div className="mt-4 pt-3 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("overview")}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#a7b5a6] hover:bg-[#223A21]/50 hover:text-[#f2efe9] transition"
+                  >
+                    ← Back to Simvivor App
+                  </button>
+                </div>
               </div>
             ) : (
               SIDEBAR_GROUPS.filter(
@@ -459,12 +564,34 @@ export default function DashboardOverview({
             <SimulationsView
               autoRandomize={autoRandomizeCast}
               onStartRoundByRound={(setup) => {
+                const newId = `sim-${Date.now()}`;
                 try {
-                  localStorage.removeItem("simvivor_saved_simulation");
+                  const nextList = upsertSavedSimulation(
+                    {
+                      id: newId,
+                      setup,
+                      seasonName: setup.seasonName,
+                      round: 1,
+                      currentDay: 1,
+                      tribes: setup.tribes,
+                      savedAt: new Date().toISOString(),
+                    },
+                    simScope
+                  );
+                  setSavedSimulations(nextList);
                 } catch {
-                  // Ignore storage errors
+                  // Still allow starting the simulation even if localStorage is full
                 }
-                setSavedSimSummary(null);
+                setActiveSimulationId(newId, simScope);
+                setActiveSimIdState(newId);
+                setSavedSimSummary({
+                  seasonName: setup.seasonName || "Untitled Season",
+                  day: 1,
+                  remainingCount: setup.tribes.reduce(
+                    (sum, t) => sum + t.members.length,
+                    0
+                  ),
+                });
                 setActiveSeasonSetup(setup);
                 setActiveNav("active-season");
               }}
@@ -472,17 +599,39 @@ export default function DashboardOverview({
           ) : activeNav === "active-season" ? (
             <ActiveSeasonView
               setup={activeSeasonSetup}
+              simulationId={activeSimulationId}
+              simScope={simScope}
               onStartNew={() => {
                 setAutoRandomizeCast(false);
                 setActiveNav("simulations");
               }}
               onDeleteSimulation={() => {
-                setActiveSeasonSetup(null);
+                if (activeSimulationId) {
+                  const nextList = deleteSavedSimulation(activeSimulationId, simScope);
+                  setSavedSimulations(nextList);
+                  const nextActive = nextList[0] ?? null;
+                  setActiveSimIdState(nextActive?.id ?? null);
+                  setActiveSeasonSetup(nextActive?.setup ?? null);
+                } else {
+                  setActiveSeasonSetup(null);
+                }
               }}
             />
           ) : activeNav === "history" ? (
             <SeasonHistoryView
-              onResumeSeason={() => setActiveNav("active-season")}
+              onResumeSeason={(snap) => {
+                const record = snap as SavedSimulationRecord | undefined;
+                if (record && record.setup) {
+                  const id = record.id || `sim-${Date.now()}`;
+                  const withId: SavedSimulationRecord = { ...record, id };
+                  const nextList = upsertSavedSimulation(withId, simScope);
+                  setSavedSimulations(nextList);
+                  setActiveSimulationId(id, simScope);
+                  setActiveSimIdState(id);
+                  setActiveSeasonSetup(withId.setup);
+                }
+                setActiveNav("active-season");
+              }}
             />
           ) : activeNav === "predictions" ? (
             <PredictionsView username={displayName} />
@@ -562,11 +711,10 @@ export default function DashboardOverview({
                     {userNotifications.map((n) => (
                       <div
                         key={n.id}
-                        className={`rounded-xl border p-3 space-y-2 ${
-                          n.is_read
+                        className={`rounded-xl border p-3 space-y-2 ${n.is_read
                             ? "border-white/10 bg-[#142214]/50 text-[#c4cfc3]"
                             : "border-[#C84B22]/40 bg-[#C84B22]/10 text-[#f2efe9]"
-                        }`}
+                          }`}
                       >
                         <div className="flex justify-between gap-3">
                           <div>
@@ -753,46 +901,90 @@ export default function DashboardOverview({
                   <div className="torch-glass rounded-2xl p-5 space-y-4">
                     <div>
                       <h2 className="text-base font-bold text-[#f2efe9]">
-                        Active Simulation
+                        Active Simulations ({savedSimulations.length})
                       </h2>
                       <p className="text-xs text-[#a7b5a6] mt-0.5">
-                        {savedSimSummary
-                          ? `${savedSimSummary.seasonName} · Day ${savedSimSummary.day} · ${savedSimSummary.remainingCount} Players Remaining`
-                          : activeSeasonSetup
-                            ? `${activeSeasonSetup.seasonName} · In Progress`
-                            : "No active season running"}
+                        {savedSimulations.length > 0
+                          ? "Switch between or resume any of your active seasons."
+                          : "No active season running"}
                       </p>
                     </div>
 
-                    {savedSimSummary || activeSeasonSetup ? (
-                      <div className="rounded-xl border border-[#D49B2A]/40 bg-[#142214]/70 p-5 flex flex-wrap items-center justify-between gap-4">
-                        <div className="space-y-1">
-                          <p className="text-sm font-bold text-[#f2efe9]">
-                            {savedSimSummary?.seasonName ??
-                              activeSeasonSetup?.seasonName}
-                          </p>
-                          <p className="text-xs text-[#b7c4b6]">
-                            {savedSimSummary?.winnerName
-                              ? `🏆 Sole Survivor: ${savedSimSummary.winnerName}`
-                              : savedSimSummary
-                                ? `Day ${savedSimSummary.day} · ${savedSimSummary.remainingCount} castaways remaining`
-                                : "Active season ready to continue"}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setActiveNav("active-season")}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-2 text-xs font-semibold text-white transition"
-                        >
-                          Resume Season
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
+                    {savedSimulations.length > 0 ? (
+                      <div className="space-y-3">
+                        {savedSimulations.map((sim) => {
+                          const remCount = Array.isArray(sim.tribes)
+                            ? sim.tribes.reduce(
+                              (sum, t) => sum + (t.members?.length ?? 0),
+                              0
+                            )
+                            : sim.setup.tribes?.reduce(
+                              (sum, t) => sum + (t.members?.length ?? 0),
+                              0
+                            ) ?? 0;
+                          const simDay = sim.currentDay || (sim.round || 1) * 3;
+                          const isCurrent = sim.id === activeSimulationId;
+                          return (
+                            <div
+                              key={sim.id}
+                              className={`rounded-xl border ${isCurrent
+                                  ? "border-[#D49B2A]/60"
+                                  : "border-[#4B724D]/30"
+                                } bg-[#142214]/70 p-4 flex flex-wrap items-center justify-between gap-4`}
+                            >
+                              <div className="space-y-1">
+                                <p className="text-sm font-bold text-[#f2efe9]">
+                                  {sim.seasonName ||
+                                    sim.setup.seasonName ||
+                                    "Untitled Season"}
+                                </p>
+                                <p className="text-xs text-[#b7c4b6]">
+                                  {sim.winner?.name
+                                    ? `🏆 Sole Survivor: ${sim.winner.name}`
+                                    : `Day ${simDay} · ${remCount} castaways remaining`}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveSimulationId(sim.id, simScope);
+                                    setActiveSimIdState(sim.id);
+                                    setActiveSeasonSetup(sim.setup);
+                                    setActiveNav("active-season");
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-2 text-xs font-semibold text-white transition"
+                                >
+                                  Resume Season
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextList = deleteSavedSimulation(sim.id, simScope);
+                                    setSavedSimulations(nextList);
+                                    if (sim.id === activeSimulationId) {
+                                      const nextActive = nextList[0] ?? null;
+                                      setActiveSimIdState(nextActive?.id ?? null);
+                                      setActiveSeasonSetup(
+                                        nextActive?.setup ?? null
+                                      );
+                                    }
+                                  }}
+                                  className="rounded-xl border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/10 transition"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-dashed border-[#4B724D]/40 py-8 text-center space-y-2">
+                      <div className="rounded-xl border border-[#4B724D]/30 bg-[#142214]/50 p-5 flex flex-wrap items-center justify-between gap-4">
                         <p className="text-xs text-[#a7b5a6]">
-                          Start a new season to track castaways and Tribal
-                          Council events here.
+                          Start a new simulation to begin tracking castaways and
+                          tribal councils.
                         </p>
                         <button
                           type="button"
@@ -850,49 +1042,49 @@ export default function DashboardOverview({
                         {seasonChampions.filter(
                           (c) => c.seasonName !== savedSimSummary.seasonName
                         ).length > 0 && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {seasonChampions
-                              .filter(
-                                (c) =>
-                                  c.seasonName !== savedSimSummary.seasonName
-                              )
-                              .slice(0, 4)
-                              .map((c) => (
-                                <div
-                                  key={`${c.seasonName}-${c.winnerName}`}
-                                  className="rounded-xl border border-white/10 bg-[#142214]/60 p-3 text-xs space-y-1.5"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <div className="h-7 w-7 rounded-full overflow-hidden border border-[#D49B2A]/50 bg-[#142214] flex items-center justify-center text-[10px] font-bold text-[#f2ca68] shrink-0">
-                                        {c.winnerImage ? (
-                                          // eslint-disable-next-line @next/next/no-img-element
-                                          <img
-                                            src={c.winnerImage}
-                                            alt={c.winnerName}
-                                            className="h-full w-full object-cover"
-                                          />
-                                        ) : (
-                                          c.winnerName[0]?.toUpperCase()
-                                        )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {seasonChampions
+                                .filter(
+                                  (c) =>
+                                    c.seasonName !== savedSimSummary.seasonName
+                                )
+                                .slice(0, 4)
+                                .map((c) => (
+                                  <div
+                                    key={`${c.seasonName}-${c.winnerName}`}
+                                    className="rounded-xl border border-white/10 bg-[#142214]/60 p-3 text-xs space-y-1.5"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <div className="h-7 w-7 rounded-full overflow-hidden border border-[#D49B2A]/50 bg-[#142214] flex items-center justify-center text-[10px] font-bold text-[#f2ca68] shrink-0">
+                                          {c.winnerImage ? (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img
+                                              src={c.winnerImage}
+                                              alt={c.winnerName}
+                                              className="h-full w-full object-cover"
+                                            />
+                                          ) : (
+                                            c.winnerName[0]?.toUpperCase()
+                                          )}
+                                        </div>
+                                        <span className="font-semibold text-[#f2efe9] truncate">
+                                          {c.winnerName}
+                                        </span>
                                       </div>
-                                      <span className="font-semibold text-[#f2efe9] truncate">
-                                        {c.winnerName}
+                                      <span className="text-[10px] text-[#a7b5a6] shrink-0">
+                                        {c.seasonName} · Day {c.day}
                                       </span>
                                     </div>
-                                    <span className="text-[10px] text-[#a7b5a6] shrink-0">
-                                      {c.seasonName} · Day {c.day}
-                                    </span>
+                                    <p className="text-[10px] text-[#a7b5a6]">
+                                      {c.immunityWins} Immunity · {c.idolsPlayed}{" "}
+                                      Idols · {c.allianceCount} Alliances ·{" "}
+                                      {c.relCount} Relationships
+                                    </p>
                                   </div>
-                                  <p className="text-[10px] text-[#a7b5a6]">
-                                    {c.immunityWins} Immunity · {c.idolsPlayed}{" "}
-                                    Idols · {c.allianceCount} Alliances ·{" "}
-                                    {c.relCount} Relationships
-                                  </p>
-                                </div>
-                              ))}
-                          </div>
-                        )}
+                                ))}
+                            </div>
+                          )}
                       </div>
                     ) : (
                       <p className="text-xs text-[#a7b5a6]">
@@ -1007,6 +1199,44 @@ export default function DashboardOverview({
                 className="flex-1 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-2.5 text-xs font-semibold text-white transition"
               >
                 Sign In / Sign Up
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showLogoutConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setShowLogoutConfirm(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-[#4B724D]/40 bg-[#0d170e] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-[#f2efe9]">Log Out?</h3>
+              <p className="text-xs text-[#a7b5a6]">
+                Are you sure you want to log out of your account? Your saved
+                simulations will remain in local storage.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                className="rounded-lg border border-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#a7b5a6] hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLogoutConfirm(false);
+                  onLogout();
+                }}
+                className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-1.5 text-xs font-bold text-white"
+              >
+                Log Out
               </button>
             </div>
           </div>
