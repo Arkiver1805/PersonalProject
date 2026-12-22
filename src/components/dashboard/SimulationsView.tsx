@@ -643,7 +643,7 @@ export default function SimulationsView({
               : "All castaways have been assigned to tribes."}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3 max-h-80 overflow-y-auto pr-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3 max-h-64 overflow-y-auto pr-1">
             {pool.map((c) => (
               <div
                 key={c.id}
@@ -778,13 +778,13 @@ export default function SimulationsView({
 
             {tribe.members.length === 0 ? (
               <div
-                className="rounded-xl border border-dashed py-10 text-center text-xs text-[#a7b5a6]"
+                className="rounded-xl border border-dashed h-80 flex items-center justify-center text-center text-xs text-[#a7b5a6]"
                 style={{ borderColor: `${tribe.color}44` }}
               >
                 Drop contestants here
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 min-h-80 content-start">
                 {tribe.members.map((m) => (
                   <div
                     key={m.id}
