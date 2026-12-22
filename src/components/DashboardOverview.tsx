@@ -618,6 +618,7 @@ export default function DashboardOverview({
             />
           ) : activeNav === "active-season" ? (
             <ActiveSeasonView
+              key={activeSimulationId || "new"}
               setup={activeSeasonSetup}
               simulationId={activeSimulationId}
               simScope={simScope}

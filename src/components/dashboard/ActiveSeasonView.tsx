@@ -167,9 +167,25 @@ export default function ActiveSeasonView({
     const castIds = new Set(allCast.map((m) => m.id));
     const initial: Record<string, string> = {};
     allCast.forEach((m) => {
-      if (!m.relationships || typeof m.relationships !== "object") return;
-      Object.entries(m.relationships).forEach(([otherId, rel]) => {
-        if (castIds.has(otherId) && typeof rel === "string" && rel.trim()) {
+      let relObj: Record<string, string> = {};
+      if (typeof m.relationships === "string") {
+        try {
+          relObj = JSON.parse(m.relationships) || {};
+        } catch {
+          return;
+        }
+      } else if (m.relationships && typeof m.relationships === "object") {
+        relObj = m.relationships as Record<string, string>;
+      } else {
+        return;
+      }
+      Object.entries(relObj).forEach(([otherId, rel]) => {
+        if (
+          castIds.has(otherId) &&
+          typeof rel === "string" &&
+          rel.trim() &&
+          rel.trim().toLowerCase() !== "neutral"
+        ) {
           initial[[m.id, otherId].sort().join("::")] = rel;
         }
       });
@@ -4046,7 +4062,13 @@ export default function ActiveSeasonView({
                             Secret Alliance
                           </option>
                           <option value="Close Ally">Close Ally</option>
+                          <option value="Voting Bloc">Voting Bloc</option>
+                          <option value="Friend">Friend</option>
+                          <option value="Friendly">Friendly</option>
                           <option value="Trust">Trust</option>
+                          <option value="Working Together">
+                            Working Together
+                          </option>
                           <option value="Mentor">Mentor</option>
                           <option value="Protégé">Protégé</option>
                           <option value="Crush">Crush</option>
@@ -4055,12 +4077,17 @@ export default function ActiveSeasonView({
                         <optgroup label="Neutral &amp; Complicated">
                           <option value="Uneasy Truce">Uneasy Truce</option>
                           <option value="Acquaintance">Acquaintance</option>
+                          <option value="Cautious">Cautious</option>
+                          <option value="Skeptical">Skeptical</option>
+                          <option value="Uneasy">Uneasy</option>
                           <option value="Frenemy">Frenemy</option>
                           <option value="Suspicious">Suspicious</option>
                           <option value="Tension">Tension</option>
                         </optgroup>
                         <optgroup label="Hostile &amp; Negative (Mildest → Most Severe)">
                           <option value="Annoyed By">Annoyed By</option>
+                          <option value="Annoyed">Annoyed</option>
+                          <option value="Dislikes">Dislikes</option>
                           <option value="Distrust">Distrust</option>
                           <option value="Rival">Rival</option>
                           <option value="Target">Target</option>
@@ -4195,30 +4222,40 @@ export default function ActiveSeasonView({
                         const charB = allKnown.find((m) => m.id === idB);
                         const nameA = charA?.name ?? idA;
                         const nameB = charB?.name ?? idB;
+                        const normalizedLabel = label
+                          .trim()
+                          .toLowerCase()
+                          .replace(/-/g, " ");
                         const isHostileRel = [
-                          "Rival",
-                          "Bitter Rival",
-                          "Target",
-                          "Distrust",
-                          "Betrayed",
-                          "Annoyed By",
-                          "Blood Feud",
-                          "Nemesis",
-                          "Arch-Nemesis",
-                        ].includes(label);
+                          "rival",
+                          "bitter rival",
+                          "target",
+                          "distrust",
+                          "betrayed",
+                          "annoyed by",
+                          "dislikes",
+                          "enemy",
+                          "blood feud",
+                          "nemesis",
+                          "arch nemesis",
+                        ].includes(normalizedLabel);
                         const isPositiveRel = [
-                          "Close Ally",
-                          "Ride or Die",
-                          "Soulmates",
-                          "Unbreakable Bond",
-                          "Trust",
-                          "Secret Alliance",
-                          "Showmance",
-                          "Crush",
-                          "Mentor",
-                          "Protégé",
-                          "Respect",
-                        ].includes(label);
+                          "close ally",
+                          "ally",
+                          "friend",
+                          "friendly",
+                          "loyal",
+                          "ride or die",
+                          "soulmates",
+                          "unbreakable bond",
+                          "trust",
+                          "secret alliance",
+                          "showmance",
+                          "crush",
+                          "mentor",
+                          "protégé",
+                          "respect",
+                        ].includes(normalizedLabel);
                         const tribeA = tribes.find((t) =>
                           t.members.some((m) => m.id === idA)
                         );

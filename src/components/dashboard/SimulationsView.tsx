@@ -49,7 +49,7 @@ export interface FormulaWeights {
 
 export interface SimulationSetup {
   seasonName: string;
-  seasonFormat: "newbie" | "returnee";
+  seasonFormat: "newbie" | "returnee" | "mixed";
   tribes: TribeConfig[];
   mergeAt: number;
   mergeColor?: string;
@@ -83,7 +83,7 @@ export default function SimulationsView({
   const [seasonName, setSeasonName] = useState("");
   const [hostId, setHostId] = useState("default");
   const [hostSearch, setHostSearch] = useState("");
-  const [seasonFormat, setSeasonFormat] = useState<"newbie" | "returnee">(
+  const [seasonFormat, setSeasonFormat] = useState<"newbie" | "returnee" | "mixed">(
     "newbie"
   );
   const [mergeAt, setMergeAt] = useState(10);
@@ -320,12 +320,13 @@ export default function SimulationsView({
             <select
               value={seasonFormat}
               onChange={(e) =>
-                setSeasonFormat(e.target.value as "newbie" | "returnee")
+                setSeasonFormat(e.target.value as "newbie" | "returnee" | "mixed")
               }
               className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
             >
               <option value="newbie">Newbie Season</option>
               <option value="returnee">Returnee Season</option>
+              <option value="mixed">Mixed Season</option>
             </select>
           </div>
           <div>
@@ -1011,7 +1012,7 @@ export default function SimulationsView({
       </div>
 
       {/* Returnee Universe Panel */}
-      {seasonFormat === "returnee" && (
+      {(seasonFormat === "returnee" || seasonFormat === "mixed") && (
         <div className="torch-glass rounded-2xl p-4 space-y-2.5 border-[#D49B2A]/35">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1042,14 +1043,14 @@ export default function SimulationsView({
       {previewChar && (
         <div
           onClick={() => setPreviewChar(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: "480px" }}
-            className="w-full rounded-2xl border border-[#4B724D]/50 bg-[#0d170e] p-6 space-y-5 shadow-2xl"
+            style={{ height: "min(34rem, 85vh)", maxHeight: "85vh" }}
+            className="w-full max-w-md flex flex-col rounded-2xl border border-[#4B724D]/50 bg-[#0d170e] p-6 gap-5 shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-[#4B724D]/30 pb-3">
+            <div className="flex items-center justify-between border-b border-[#4B724D]/30 pb-3 shrink-0">
               <h3 className="text-base font-bold text-[#f2efe9]">
                 Contestant Preview
               </h3>
@@ -1061,7 +1062,7 @@ export default function SimulationsView({
                 ✕
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start overflow-y-auto flex-1 min-h-0 pr-1">
               <div className="sm:col-span-5 flex flex-col items-center text-center space-y-3">
                 <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-[#223A21] border-2 border-[#D49B2A] overflow-hidden text-2xl font-bold text-[#D49B2A]">
                   {previewChar.image_url ? (
@@ -1141,9 +1142,146 @@ export default function SimulationsView({
                     </div>
                   ))}
                 </div>
+                {(() => {
+                  let relObj: Record<string, string> = {};
+                  if (typeof previewChar.relationships === "string") {
+                    try {
+                      relObj = JSON.parse(previewChar.relationships) || {};
+                    } catch {
+                      relObj = {};
+                    }
+                  } else if (
+                    previewChar.relationships &&
+                    typeof previewChar.relationships === "object"
+                  ) {
+                    relObj = previewChar.relationships;
+                  }
+                  const entries = Object.entries(relObj).filter(
+                    ([otherId, rel]) =>
+                      typeof rel === "string" &&
+                      rel.trim() !== "" &&
+                      rel.trim().toLowerCase() !== "neutral" &&
+                      allCharacters.some((c) => c.id === otherId)
+                  );
+                  if (entries.length === 0) return null;
+                  return (
+                    <div className="rounded-xl border border-[#4B724D]/30 bg-[#142214]/45 px-3 py-2.5 space-y-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#D49B2A]">
+                        Existing Relationships
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
+                        {entries.map(([otherId, rel]) => {
+                          const other = allCharacters.find(
+                            (c) => c.id === otherId
+                          );
+                          const formattedRel = rel
+                            .replace(/-/g, " ")
+                            .replace(/\b\w/g, (ch) => ch.toUpperCase());
+                          const normalizedRel = rel.trim().toLowerCase();
+                          const relColor =
+                            normalizedRel === "ride-or-die" ||
+                            normalizedRel === "showmance" ||
+                            normalizedRel === "crush"
+                              ? "#f472b6"
+                              : normalizedRel === "secret-alliance" ||
+                                normalizedRel === "close-ally" ||
+                                normalizedRel === "friend" ||
+                                normalizedRel === "ally" ||
+                                normalizedRel === "loyal"
+                              ? "#34d399"
+                              : normalizedRel === "arch-nemesis" ||
+                                normalizedRel === "nemesis" ||
+                                normalizedRel === "enemy"
+                              ? "#f87171"
+                              : normalizedRel === "rival" ||
+                                normalizedRel === "dislikes" ||
+                                normalizedRel === "target" ||
+                                normalizedRel === "distrust"
+                              ? "#fb923c"
+                              : "#8fb891";
+                          return (
+                            <div
+                              key={otherId}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-[#4B724D]/40 bg-[#0c120d]/80 px-2.5 py-1.5 text-[11px] text-[#f2efe9]"
+                            >
+                              <span className="font-semibold truncate">
+                                {other?.name ?? "Unknown"}
+                              </span>
+                              <span
+                                style={{ color: relColor }}
+                                className="shrink-0 font-medium"
+                              >
+                                {formattedRel}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  let savedAlliances: Array<{
+                    id: string;
+                    name: string;
+                    type?: string;
+                    stage?: string;
+                    memberIds?: string[];
+                    memberNames?: string[];
+                  }> = [];
+                  try {
+                    const raw = localStorage.getItem("simvivor_alliances");
+                    if (raw) savedAlliances = JSON.parse(raw) || [];
+                  } catch {
+                    savedAlliances = [];
+                  }
+                  const charAlliances = savedAlliances.filter(
+                    (a) =>
+                      (Array.isArray(a.memberIds) &&
+                        a.memberIds.includes(previewChar.id)) ||
+                      (Array.isArray(a.memberNames) &&
+                        a.memberNames.includes(previewChar.name))
+                  );
+                  return (
+                    <div className="rounded-xl border border-[#4B724D]/30 bg-[#142214]/45 px-3 py-2.5 space-y-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#D49B2A]">
+                        Pre-Game Alliances
+                      </p>
+                      {charAlliances.length === 0 ? (
+                        <p className="text-xs text-[#a7b5a6] italic">
+                          No pre-game alliances.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                          {charAlliances.map((a) => (
+                            <div
+                              key={a.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-[#4B724D]/40 bg-[#0c120d]/80 px-2.5 py-1.5 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-[#f2efe9] truncate">
+                                  {a.name}
+                                </p>
+                                {Array.isArray(a.memberNames) &&
+                                  a.memberNames.length > 0 && (
+                                    <p className="text-[10px] text-[#a7b5a6] truncate">
+                                      {a.memberNames.join(", ")}
+                                    </p>
+                                  )}
+                              </div>
+                              <span className="shrink-0 rounded-full border border-[#D49B2A]/40 bg-[#223A21] px-2 py-0.5 text-[10px] font-medium text-[#D49B2A]">
+                                {a.type || "Alliance"}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
-            <div className="flex justify-end border-t border-[#4B724D]/30 pt-4">
+            <div className="flex justify-end border-t border-[#4B724D]/30 pt-4 shrink-0">
               <button
                 type="button"
                 onClick={() => setPreviewChar(null)}

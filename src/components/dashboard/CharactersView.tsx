@@ -138,6 +138,8 @@ export default function CharactersView({
   const [rawImageUrl, setRawImageUrl] = useState<string | null>(null);
   const [relMap, setRelMap] = useState<Record<string, string>>({});
   const [relSearch, setRelSearch] = useState("");
+  const [relGroupFilter, setRelGroupFilter] = useState<string>("all");
+  const [relMutualMap, setRelMutualMap] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -396,6 +398,59 @@ export default function CharactersView({
         );
       } else {
         setCharacters((prev) => [data.character, ...prev]);
+      }
+
+      if (data.character?.id) {
+        const savedId = data.character.id as string;
+        const mutualEntries = Object.entries(relMap).filter(
+          ([otherId]) => relMutualMap[otherId] !== false
+        );
+        if (mutualEntries.length > 0) {
+          setCharacters((prev) =>
+            prev.map((c) => {
+              if (relMutualMap[c.id] === false) return c;
+              const mirrored = relMap[c.id];
+              if (!mirrored) return c;
+              const existing =
+                typeof c.relationships === "string"
+                  ? (() => {
+                      try {
+                        return JSON.parse(c.relationships) || {};
+                      } catch {
+                        return {};
+                      }
+                    })()
+                  : c.relationships || {};
+              return {
+                ...c,
+                relationships: { ...existing, [savedId]: mirrored },
+              };
+            })
+          );
+          void Promise.all(
+            mutualEntries.map(async ([otherId, status]) => {
+              const other = characters.find((c) => c.id === otherId);
+              if (!other) return;
+              const existing =
+                typeof other.relationships === "string"
+                  ? (() => {
+                      try {
+                        return JSON.parse(other.relationships) || {};
+                      } catch {
+                        return {};
+                      }
+                    })()
+                  : other.relationships || {};
+              await fetch(`/api/characters/${other.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  relationships: { ...existing, [savedId]: status },
+                }),
+              });
+            })
+          );
+        }
       }
       setSelected(data.character);
       setShowCreateModal(false);
@@ -918,7 +973,7 @@ export default function CharactersView({
         >
           <form
             onSubmit={handleSaveCharacter}
-            className="torch-glass w-full max-w-5xl rounded-2xl p-6 space-y-5 my-auto"
+            className="torch-glass w-full max-w-6xl rounded-2xl p-6 space-y-5 my-auto"
           >
             <div className="flex items-center justify-between border-b border-[#4B724D]/30 pb-3">
               <h2 className="text-lg font-bold text-[#f2efe9]">
@@ -1165,9 +1220,23 @@ export default function CharactersView({
 
               {/* Right: Relationships (Friends, Neutral, Enemies) */}
               <div className="lg:col-span-4 rounded-xl border border-[#4B724D]/40 bg-[#142214]/65 p-4 space-y-3">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#D49B2A]">
-                  Relationships
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#D49B2A]">
+                    Relationships
+                  </p>
+                  {Object.keys(relMap).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRelMap({});
+                        setRelMutualMap({});
+                      }}
+                      className="rounded-md border border-[#C84B22]/40 bg-[#C84B22]/15 px-2 py-0.5 text-[10px] font-semibold text-[#f29b7e] hover:bg-[#C84B22]/30 transition"
+                    >
+                      Clear All
+                    </button>
+                  )}
+                </div>
                 {characters.filter((o) => o.id !== editingId).length === 0 ? (
                   <p className="text-xs text-[#a7b5a6] py-8 text-center">
                     No existing characters yet. Once you create more castaways,
@@ -1175,25 +1244,53 @@ export default function CharactersView({
                   </p>
                 ) : (
                   <>
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#7c8e7b]" />
-                      <input
-                        type="text"
-                        value={relSearch}
-                        onChange={(e) => setRelSearch(e.target.value)}
-                        placeholder="Search castaways..."
-                        className="torch-input w-full rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-[#f2efe9]"
-                      />
+                    <div className="flex flex-col gap-2">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#7c8e7b]" />
+                        <input
+                          type="text"
+                          value={relSearch}
+                          onChange={(e) => setRelSearch(e.target.value)}
+                          placeholder="Search castaways..."
+                          className="torch-input w-full rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-[#f2efe9]"
+                        />
+                      </div>
+                      {castGroups.length > 0 && (
+                        <select
+                          value={relGroupFilter}
+                          onChange={(e) => setRelGroupFilter(e.target.value)}
+                          className="torch-input w-full rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                        >
+                          <option value="all">All Casts</option>
+                          {castGroups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                     <div className="space-y-2 max-h-56 overflow-y-auto overscroll-contain pr-1">
                       {characters
-                        .filter(
-                          (other) =>
-                            other.id !== editingId &&
-                            other.name
+                        .filter((other) => {
+                          if (other.id === editingId) return false;
+                          if (
+                            !other.name
                               .toLowerCase()
                               .includes(relSearch.toLowerCase())
-                        )
+                          ) {
+                            return false;
+                          }
+                          if (relGroupFilter !== "all") {
+                            const grp = castGroups.find(
+                              (g) => g.id === relGroupFilter
+                            );
+                            if (grp && !grp.memberIds.includes(other.id)) {
+                              return false;
+                            }
+                          }
+                          return true;
+                        })
                         .map((other) => (
                           <div
                             key={other.id}
@@ -1202,8 +1299,30 @@ export default function CharactersView({
                             <span className="font-medium text-[#f2efe9] truncate">
                               {other.name}
                             </span>
-                            <select
-                              value={relMap[other.id] ?? "neutral"}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {(relMap[other.id] ?? "neutral") !== "neutral" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRelMutualMap((prev) => ({
+                                      ...prev,
+                                      [other.id]: prev[other.id] === false,
+                                    }))
+                                  }
+                                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                                    relMutualMap[other.id] !== false
+                                      ? "border-[#8fb891]/60 bg-[#4B724D]/30 text-[#8fb891]"
+                                      : "border-[#4B724D]/40 bg-[#0d170e] text-[#a7b5a6]"
+                                  }`}
+                                  title="Toggle Mutual vs One-Sided for this relationship"
+                                >
+                                  {relMutualMap[other.id] !== false
+                                    ? "Mutual"
+                                    : "1-Sided"}
+                                </button>
+                              )}
+                              <select
+                                value={relMap[other.id] ?? "neutral"}
                               onChange={(e) =>
                                 setRelMap((prev) => ({
                                   ...prev,
@@ -1239,6 +1358,7 @@ export default function CharactersView({
                               <option value="rival">Rival</option>
                               <option value="arch-nemesis">Arch-Nemesis</option>
                             </select>
+                            </div>
                           </div>
                         ))}
                     </div>
