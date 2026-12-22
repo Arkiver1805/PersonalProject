@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { ConfirmModal, Toast } from "../ui/ConfirmModal";
 import {
   Flame,
+  ArrowLeft,
   ArrowRight,
   Trophy,
   Shield,
@@ -33,6 +34,7 @@ interface ActiveSeasonViewProps {
   simulationId?: string | null;
   simScope?: string;
   onStartNew: () => void;
+  onBack?: () => void;
   onDeleteSimulation?: () => void;
 }
 
@@ -41,6 +43,7 @@ export default function ActiveSeasonView({
   simulationId,
   simScope,
   onStartNew,
+  onBack,
   onDeleteSimulation,
 }: ActiveSeasonViewProps) {
   const [round, setRound] = useState(1);
@@ -93,6 +96,9 @@ export default function ActiveSeasonView({
 
   // Per-round Director Tools state
   const [showDirectorTools, setShowDirectorTools] = useState(false);
+  const [finaleFormat, setFinaleFormat] = useState<"jury-crown" | "jury-eliminate">(
+    "jury-crown"
+  );
   const [selectedLikelyTarget, setSelectedLikelyTarget] = useState<{
     voter: CharacterRecord;
     target: CharacterRecord;
@@ -597,6 +603,7 @@ export default function ActiveSeasonView({
         name: trimmed,
         founderId: founderId || undefined,
         members: founderId ? [founderId] : [],
+        coreMembers: founderId ? [founderId] : [],
       },
     ]);
     setLogs((prev) => [
@@ -1021,7 +1028,48 @@ export default function ActiveSeasonView({
     }
     const activeTribes = tribes.filter((t) => t.members.length > 0);
 
-    // Check for Final Tribal Council (Final 3)
+    // Check for Final Challenge (when Jury Elimination already happened)
+    if (finaleFormat === "jury-eliminate" && remaining.length < finalCount) {
+      const scored = remaining
+        .map((f) => ({
+          member: f,
+          score:
+            (f.physical ?? 5) +
+            (f.social ?? 5) +
+            (f.strategy ?? 5) +
+            Math.random() * 4,
+        }))
+        .sort((a, b) => b.score - a.score);
+      const soleSurvivor = scored[0]?.member ?? remaining[0];
+      if (soleSurvivor) {
+        setWinner(soleSurvivor);
+        setVotingHistory((prev) => [
+          ...prev,
+          {
+            round: prev.length + 1,
+            day,
+            tribeName: "Final Challenge",
+            tribeColor: "#D49B2A",
+            eliminatedName: soleSurvivor.name,
+            eliminatedId: soleSurvivor.id,
+            voteSummary: "Final Challenge",
+            votesByVoter: {},
+            isFtc: true,
+          } as (typeof prev)[number],
+        ]);
+        setLogs((prev) => [
+          `Day ${day}: 🏆 Final Challenge — ${soleSurvivor.name} outlasted ${remaining
+            .filter((f) => f.id !== soleSurvivor.id)
+            .map((f) => f.name)
+            .join(" & ")} to win Sole Survivor!`,
+          ...prev,
+        ]);
+      }
+      setShowDirectorTools(false);
+      return;
+    }
+
+    // Check for Final Tribal Council (Final 3 / Final 4)
     if (remaining.length <= finalCount) {
       setJuryVotes({});
       setPhase("ftc");
@@ -2393,17 +2441,32 @@ export default function ActiveSeasonView({
       return RELATIONSHIP_WEIGHTS[rel] ?? 0;
     };
 
+    const immuneFinalist =
+      finaleFormat === "jury-eliminate" && finalists.length > 1
+        ? [...finalists].sort(
+            (a, b) =>
+              (b.physical ?? 5) +
+              (b.social ?? 5) +
+              (b.strategy ?? 5) -
+              ((a.physical ?? 5) + (a.social ?? 5) + (a.strategy ?? 5))
+          )[0]
+        : null;
+
+    const eligibleFinalists = immuneFinalist
+      ? finalists.filter((f) => f.id !== immuneFinalist.id)
+      : finalists;
+
     const juryVotesList: string[] = [];
     const juryVoterMap: Record<string, string> = {};
     jury.forEach((juror) => {
       const directedId = juryVotes[juror.id];
       const directedFinalist =
         directedId && directedId !== "auto"
-          ? finalists.find((f) => f.id === directedId)
+          ? eligibleFinalists.find((f) => f.id === directedId)
           : null;
       const chosen =
         directedFinalist ??
-        [...finalists].sort(
+        [...eligibleFinalists].sort(
           (a, b) =>
             b.social * 0.5 +
             b.strategy * 0.5 +
@@ -2419,9 +2482,23 @@ export default function ActiveSeasonView({
       juryVoterMap[juror.id] = chosen.name;
     });
 
-    const winnerId = Object.entries(tally).sort((a, b) => b[1] - a[1])[0]?.[0];
-    const soleSurvivor =
-      finalists.find((f) => f.id === winnerId) ?? finalists[0];
+    const topVotedId = Object.entries(tally).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const isJuryEliminate =
+      finaleFormat === "jury-eliminate" && finalists.length >= 2;
+    const bootedOrWinner =
+      eligibleFinalists.find((f) => f.id === topVotedId) ?? eligibleFinalists[0];
+
+    if (isJuryEliminate) {
+      setLogs((prev) => [
+        ...(immuneFinalist
+          ? [
+              `Day ${day}: 🛡️ ${immuneFinalist.name} won Final Immunity from the jury vote.`,
+            ]
+          : []),
+        `Day ${day}: 🗳️ Jury voted to eliminate ${bootedOrWinner.name}!`,
+        ...prev,
+      ]);
+    }
 
     const buckets: Record<string, string[]> = {};
     juryVotesList.forEach((name) => {
@@ -2445,14 +2522,21 @@ export default function ActiveSeasonView({
     setVoteReveal({
       votes: orderedVotes,
       revealedCount: 0,
-      booted: soleSurvivor,
+      booted: bootedOrWinner,
       targetTribeId: 99,
-      targetTribeName: "Final Tribal Council",
+      targetTribeName: isJuryEliminate
+        ? "Jury Elimination"
+        : "Final Tribal Council",
       day,
       idolCanceledTarget: null,
       voterMap: juryVoterMap,
-      nextTribes: tribes,
-      isFtc: true,
+      nextTribes: isJuryEliminate
+        ? tribes.map((t) => ({
+            ...t,
+            members: t.members.filter((m) => m.id !== bootedOrWinner.id),
+          }))
+        : tribes,
+      isFtc: !isJuryEliminate,
     });
     setPhase("reading");
   }
@@ -2460,7 +2544,17 @@ export default function ActiveSeasonView({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="flex flex-col items-start">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 hover:bg-[#223A21] px-2.5 py-1 text-xs font-medium text-[#b7c4b6] hover:text-[#f2efe9] transition"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Simulations
+            </button>
+          )}
           <input
             type="text"
             value={seasonName}
@@ -3333,6 +3427,27 @@ export default function ActiveSeasonView({
                   Cast Votes &amp; Read Results
                 </button>
               )}
+              {!winner && phase === "reading" && voteReveal && (
+                <>
+                  <button
+                    type="button"
+                    onClick={revealNextVote}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#D49B2A] hover:bg-[#e5aa36] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#0c120d] transition"
+                  >
+                    <Flame className="h-3.5 w-3.5" />
+                    {voteReveal.revealedCount >= voteReveal.votes.length
+                      ? "Finish Reading"
+                      : `Read Next Vote (${voteReveal.revealedCount}/${voteReveal.votes.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => finalizeVoteReveal(voteReveal)}
+                    className="rounded-xl border border-[#4B724D]/50 bg-[#142214]/80 hover:bg-[#223A21] px-3 py-2 text-xs font-semibold text-[#f2efe9] transition"
+                  >
+                    Skip All
+                  </button>
+                </>
+              )}
               {!winner && phase !== "tribal" && phase !== "reading" && (
                 <button
                   type="button"
@@ -3347,7 +3462,29 @@ export default function ActiveSeasonView({
           </div>
 
           {showDirectorTools && (
-            <div className="border-t border-[#4B724D]/30 pt-4 space-y-4">
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+              onClick={() => setShowDirectorTools(false)}
+            >
+              <div
+                className="torch-glass w-full max-w-6xl h-[760px] max-h-[92vh] overflow-y-auto flex flex-col rounded-2xl p-6 space-y-4 border border-[#4B724D]/40"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-[#4B724D]/30 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Sliders className="h-4 w-4 text-[#D49B2A]" />
+                    <h3 className="text-sm font-bold text-[#f2efe9]">
+                      Director Tools
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowDirectorTools(false)}
+                    className="rounded-lg border border-[#4B724D]/40 px-2.5 py-1 text-xs text-[#a7b5a6] hover:text-white transition"
+                  >
+                    Close
+                  </button>
+                </div>
               <div className="flex flex-wrap gap-2">
                 {(
                   [
@@ -3376,21 +3513,57 @@ export default function ActiveSeasonView({
                     </button>
                   );
                 })}
-                <div className="ml-auto inline-flex rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 p-0.5 text-[11px]">
-                  {([3, 2] as const).map((cnt) => (
-                    <button
-                      key={cnt}
-                      type="button"
-                      onClick={() => setFinalCount(cnt)}
-                      className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                        finalCount === cnt
-                          ? "bg-[#D49B2A] text-[#0c120d]"
-                          : "text-[#a7b5a6] hover:text-[#f2efe9]"
-                      }`}
-                    >
-                      Final {cnt}
-                    </button>
-                  ))}
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: "jury-crown", label: "Jury Crowns Winner" },
+                        { id: "jury-eliminate", label: "Jury Eliminates → Challenge" },
+                      ] as const
+                    ).map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => {
+                          setFinaleFormat(fmt.id);
+                          if (fmt.id === "jury-eliminate" && finalCount === 2) {
+                            setFinalCount(3);
+                          } else if (
+                            fmt.id === "jury-crown" &&
+                            finalCount === 4
+                          ) {
+                            setFinalCount(3);
+                          }
+                        }}
+                        className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                          finaleFormat === fmt.id
+                            ? "bg-[#C84B22] text-white"
+                            : "text-[#a7b5a6] hover:text-[#f2efe9]"
+                        }`}
+                      >
+                        {fmt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="inline-flex rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 p-0.5 text-[11px]">
+                    {(finaleFormat === "jury-eliminate"
+                      ? ([4, 3] as const)
+                      : ([3, 2] as const)
+                    ).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => setFinalCount(cnt)}
+                        className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                          finalCount === cnt
+                            ? "bg-[#D49B2A] text-[#0c120d]"
+                            : "text-[#a7b5a6] hover:text-[#f2efe9]"
+                        }`}
+                      >
+                        Final {cnt}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -3489,7 +3662,7 @@ export default function ActiveSeasonView({
                       No alliances created yet.
                     </p>
                   ) : (
-                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
                       {alliances.map((al) => {
                         const memberTribes = Array.from(
                           new Set(
@@ -4545,6 +4718,69 @@ export default function ActiveSeasonView({
                     </button>
                   </div>
                   {!isMerged && (
+                    <div
+                      className={`grid grid-cols-1 gap-3 pt-2 ${
+                        tribes.filter((t) => t.members.length > 0).length >= 3
+                          ? "md:grid-cols-3"
+                          : "md:grid-cols-2"
+                      }`}
+                    >
+                      {tribes
+                        .filter((t) => t.members.length > 0)
+                        .map((t) => (
+                          <div
+                            key={`swap-preview-${t.id}`}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={() => handleDropOnTribe(t.id)}
+                            style={{ borderColor: `${t.color}55` }}
+                            className="rounded-xl border bg-[#0d170e]/70 p-3 space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span
+                                style={{ color: t.color }}
+                                className="text-xs font-bold"
+                              >
+                                {t.name} ({t.members.length})
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+                              {t.members.map((m) => (
+                                <div
+                                  key={`swap-m-${m.id}`}
+                                  draggable
+                                  onDragStart={() =>
+                                    setDraggedPlayer({
+                                      playerId: m.id,
+                                      fromTribeId: t.id,
+                                    })
+                                  }
+                                  style={{ borderColor: `${t.color}35` }}
+                                  className="flex flex-col items-center gap-1.5 rounded-lg border bg-[#142214]/80 hover:bg-[#1d301e] cursor-grab active:cursor-grabbing p-2 text-center transition"
+                                >
+                                  {m.image_url ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={m.image_url}
+                                      alt={m.name}
+                                      className="h-9 w-9 rounded-lg object-cover shrink-0"
+                                    />
+                                  ) : (
+                                    <span className="h-9 w-9 rounded-lg bg-[#1d301e] flex items-center justify-center text-xs font-bold text-[#f2efe9] shrink-0">
+                                      {m.name[0]?.toUpperCase()}
+                                    </span>
+                                  )}
+                                  <span className="text-[11px] font-medium text-[#f2efe9] leading-tight line-clamp-2">
+                                    {m.name}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
+                  {!isMerged && (
                     <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/10">
                       {tribes
                         .filter((t) => t.members.length > 0)
@@ -4590,6 +4826,7 @@ export default function ActiveSeasonView({
                   )}
                 </div>
               )}
+              </div>
             </div>
           )}
         </div>
@@ -4708,7 +4945,7 @@ export default function ActiveSeasonView({
               </div>
               <div
                 className={
-                  winner && Object.keys(ftcPlacements).length > 0
+                  winner
                     ? "flex flex-wrap items-end justify-center gap-4 py-2"
                     : phase === "tribal" ||
                         phase === "reading" ||
@@ -4732,7 +4969,13 @@ export default function ActiveSeasonView({
                     phase === "camp" &&
                     showDirectorTools &&
                     directorTab === "swap";
-                  const podium = ftcPlacements[m.id];
+                  const podium =
+                    ftcPlacements[m.id] ??
+                    (winner
+                      ? m.id === winner.id
+                        ? { rank: 1, votes: 0 }
+                        : { rank: 2, votes: 0 }
+                      : undefined);
                   const podiumColor =
                     podium?.rank === 1
                       ? "#D49B2A"
@@ -5705,7 +5948,9 @@ export default function ActiveSeasonView({
             <div className="flex items-center gap-2">
               <Trophy className="h-4 w-4 text-[#D49B2A]" />
               <p className="text-sm font-bold text-[#f2efe9]">
-                Final Tribal Council · Jury Vote ({remaining.length} Finalists)
+                {finaleFormat === "jury-eliminate"
+                  ? `Final Tribal Council · Jury Elimination → Final Challenge (${remaining.length} Finalists)`
+                  : `Final Tribal Council · Jury Vote (${remaining.length} Finalists)`}
               </p>
             </div>
             <span className="text-[11px] font-medium text-[#D49B2A]">
@@ -5898,7 +6143,8 @@ export default function ActiveSeasonView({
                                 : h.tribeName === "Merged Tribe" ||
                                     h.tribeName ===
                                       (setup?.mergeName?.trim() ||
-                                        "Merged Tribe")
+                                        "Merged Tribe") ||
+                                    h.tribeName === "Jury Elimination"
                                   ? setup?.mergeColor || h.tribeColor || "#D49B2A"
                                   : tribes.find((t) =>
                                       t.members.some(
@@ -5939,6 +6185,7 @@ export default function ActiveSeasonView({
                           style={{
                             color:
                               h.tribeName === "Merged Tribe" ||
+                              h.tribeName === "Jury Elimination" ||
                               h.tribeName ===
                                 (setup?.mergeName?.trim() || "Merged Tribe")
                                 ? setup?.mergeColor || h.tribeColor || "#D49B2A"
@@ -6114,7 +6361,7 @@ export default function ActiveSeasonView({
                           </td>
                         );
                       }
-                      if (h.round > elimRound) {
+                      if (h.round > elimRound && !h.votesByVoter[char.id]) {
                         return (
                           <td
                             key={h.round}
@@ -6599,7 +6846,7 @@ export default function ActiveSeasonView({
               Click &ldquo;Play Next Round&rdquo; to begin Day 3.
             </p>
           ) : (
-            <div className="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs text-[#c4cfc3]">
+            <div className="space-y-2 max-h-96 overflow-y-auto pr-1 text-xs text-[#c4cfc3]">
               {(() => {
                 const filteredLogs = logs.filter((entry) => {
                   if (logFilter === "all") return true;
@@ -6700,13 +6947,111 @@ export default function ActiveSeasonView({
           {eliminated.length === 0 ? (
             <p className="text-xs text-[#a7b5a6]">No castaways voted out yet.</p>
           ) : (
-            <ul className="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs">
+            <ul className="space-y-2 max-h-96 overflow-y-auto pr-1 text-xs">
+              {(() => {
+                if (!winner) return null;
+                const ftcEntry = votingHistory.find(
+                  (h) => (h as { isFtc?: boolean }).isFtc
+                );
+                const juryVoteCounts = new Map<string, number>();
+                if (ftcEntry?.votesByVoter) {
+                  for (const target of Object.values(ftcEntry.votesByVoter)) {
+                    juryVoteCounts.set(
+                      target,
+                      (juryVoteCounts.get(target) ?? 0) + 1
+                    );
+                  }
+                }
+                const remainingMembers = tribes.flatMap((t) => t.members);
+                const others = remainingMembers
+                  .filter((m) => m.id !== winner.id)
+                  .sort(
+                    (a, b) =>
+                      (juryVoteCounts.get(b.name) ?? 0) -
+                      (juryVoteCounts.get(a.name) ?? 0)
+                  );
+                const isTie =
+                  others.length >= 2 &&
+                  (juryVoteCounts.get(others[0].name) ?? 0) ===
+                    (juryVoteCounts.get(others[1].name) ?? 0);
+
+                const finalists = [
+                  {
+                    member: winner,
+                    placeLabel: "1st",
+                    medalColor: "#D49B2A",
+                    badge: "Sole Survivor",
+                  },
+                  ...others.map((m, i) => {
+                    const isSecondOrTied = i === 0 || (i === 1 && isTie);
+                    return {
+                      member: m,
+                      placeLabel: isSecondOrTied ? "2nd" : `${i + 2}rd`,
+                      medalColor: isSecondOrTied ? "#C0C0C0" : "#CD7F32",
+                      badge: "Finalist",
+                    };
+                  }),
+                ];
+
+                return finalists.map((f) => (
+                  <li
+                    key={`finalist-${f.member.id}`}
+                    className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 border"
+                    style={{
+                      borderColor: `${f.medalColor}66`,
+                      background: `${f.medalColor}16`,
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="text-[11px] font-extrabold w-8 shrink-0"
+                        style={{ color: f.medalColor }}
+                      >
+                        {f.placeLabel}
+                      </span>
+                      <div
+                        className="h-8 w-8 rounded-full overflow-hidden bg-[#142214] border-2 flex items-center justify-center text-[10px] font-bold text-[#f2efe9] shrink-0"
+                        style={{ borderColor: f.medalColor }}
+                      >
+                        {f.member.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={f.member.image_url}
+                            alt={f.member.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          f.member.name.slice(0, 2).toUpperCase()
+                        )}
+                      </div>
+                      <p className="text-xs font-bold text-[#f2efe9] truncate">
+                        {f.member.name}
+                      </p>
+                    </div>
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold shrink-0"
+                      style={{
+                        borderColor: `${f.medalColor}66`,
+                        backgroundColor: `${f.medalColor}22`,
+                        color: f.medalColor,
+                      }}
+                    >
+                      <Trophy className="h-3 w-3" />
+                      {f.badge}
+                    </span>
+                  </li>
+                ));
+              })()}
               {eliminated.map((e, idx) => {
                 const tribeParts = e.tribeName.split(" & ");
                 const findColor = (name: string) =>
-                  tribes.find((t) => t.name === name)?.color ||
-                  setup?.tribes.find((t) => t.name === name)?.color ||
-                  "#4B724D";
+                  name === "Jury Elimination" || name === "Final Tribal Council"
+                    ? tribes.find((t) => t.id === 99)?.color ||
+                      setup?.mergeColor ||
+                      "#D49B2A"
+                    : tribes.find((t) => t.name === name)?.color ||
+                      setup?.tribes.find((t) => t.name === name)?.color ||
+                      "#4B724D";
                 const tribeColor = findColor(tribeParts[0]);
                 const secondTribeColor =
                   tribeParts.length > 1 ? findColor(tribeParts[1]) : null;
@@ -6783,9 +7128,6 @@ export default function ActiveSeasonView({
                               {voteCount}
                             </span>
                           )}
-                          <span className="rounded-full bg-[#E25E28]/20 border border-[#E25E28]/40 px-1.5 py-0.2 text-[#f2efe9]">
-                            {reasonTag}
-                          </span>
                         </div>
                       </div>
                     </div>
@@ -6834,6 +7176,7 @@ export default function ActiveSeasonView({
             return updated;
           });
           setConfirmTribeSwap(false);
+          setShowDirectorTools(false);
         }}
       />
       <ConfirmModal

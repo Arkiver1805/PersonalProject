@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { ConfirmModal } from "./ui/ConfirmModal";
 import SimulationsView, { type SimulationSetup } from "./dashboard/SimulationsView";
 import SeasonHistoryView from "./dashboard/SeasonHistoryView";
 import PredictionsView from "./dashboard/PredictionsView";
@@ -102,6 +103,13 @@ export default function DashboardOverview({
   onLogout,
 }: DashboardOverviewProps) {
   const [activeNav, setActiveNav] = useState("overview");
+  const [pendingSeasonAction, setPendingSeasonAction] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
   const [currentUser, setCurrentUser] = useState<{
     id: string;
     role?: string;
@@ -432,6 +440,7 @@ export default function DashboardOverview({
       {/* Main Body: Sidebar + Content */}
       <div className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-1 gap-6 px-5 py-6">
         {/* Left Sidebar */}
+        {activeNav !== "active-season" && (
         <aside className="hidden lg:flex w-56 shrink-0 flex-col torch-glass rounded-2xl p-4 h-fit">
           <nav className="space-y-5">
             {currentUser?.role === "admin" ? (
@@ -560,6 +569,7 @@ export default function DashboardOverview({
             )}
           </nav>
         </aside>
+        )}
 
         {/* Main Content Area */}
         <main className="flex-1 min-w-0 space-y-5">
@@ -567,36 +577,43 @@ export default function DashboardOverview({
             <SimulationsView
               autoRandomize={autoRandomizeCast}
               onStartRoundByRound={(setup) => {
-                const newId = `sim-${Date.now()}`;
-                try {
-                  const nextList = upsertSavedSimulation(
-                    {
-                      id: newId,
-                      setup,
-                      seasonName: setup.seasonName,
-                      round: 1,
-                      currentDay: 1,
-                      tribes: setup.tribes,
-                      savedAt: new Date().toISOString(),
-                    },
-                    simScope
-                  );
-                  setSavedSimulations(nextList);
-                } catch {
-                  // Still allow starting the simulation even if localStorage is full
-                }
-                setActiveSimulationId(newId, simScope);
-                setActiveSimIdState(newId);
-                setSavedSimSummary({
-                  seasonName: setup.seasonName || "Untitled Season",
-                  day: 1,
-                  remainingCount: setup.tribes.reduce(
-                    (sum, t) => sum + t.members.length,
-                    0
-                  ),
+                setPendingSeasonAction({
+                  title: "Start Season",
+                  message: `Start "${setup.seasonName || "Untitled Season"}" and enter the simulation?`,
+                  confirmLabel: "Start Season",
+                  onConfirm: () => {
+                    const newId = `sim-${Date.now()}`;
+                    try {
+                      const nextList = upsertSavedSimulation(
+                        {
+                          id: newId,
+                          setup,
+                          seasonName: setup.seasonName,
+                          round: 1,
+                          currentDay: 1,
+                          tribes: setup.tribes,
+                          savedAt: new Date().toISOString(),
+                        },
+                        simScope
+                      );
+                      setSavedSimulations(nextList);
+                    } catch {
+                      // Still allow starting the simulation even if localStorage is full
+                    }
+                    setActiveSimulationId(newId, simScope);
+                    setActiveSimIdState(newId);
+                    setSavedSimSummary({
+                      seasonName: setup.seasonName || "Untitled Season",
+                      day: 1,
+                      remainingCount: setup.tribes.reduce(
+                        (sum, t) => sum + t.members.length,
+                        0
+                      ),
+                    });
+                    setActiveSeasonSetup(setup);
+                    setActiveNav("active-season");
+                  },
                 });
-                setActiveSeasonSetup(setup);
-                setActiveNav("active-season");
               }}
             />
           ) : activeNav === "active-season" ? (
@@ -608,6 +625,7 @@ export default function DashboardOverview({
                 setAutoRandomizeCast(false);
                 setActiveNav("simulations");
               }}
+              onBack={() => setActiveNav("simulations")}
               onDeleteSimulation={() => {
                 if (activeSimulationId) {
                   const nextList = deleteSavedSimulation(activeSimulationId, simScope);
@@ -624,16 +642,23 @@ export default function DashboardOverview({
             <SeasonHistoryView
               onResumeSeason={(snap) => {
                 const record = snap as SavedSimulationRecord | undefined;
-                if (record && record.setup) {
-                  const id = record.id || `sim-${Date.now()}`;
-                  const withId: SavedSimulationRecord = { ...record, id };
-                  const nextList = upsertSavedSimulation(withId, simScope);
-                  setSavedSimulations(nextList);
-                  setActiveSimulationId(id, simScope);
-                  setActiveSimIdState(id);
-                  setActiveSeasonSetup(withId.setup);
-                }
-                setActiveNav("active-season");
+                setPendingSeasonAction({
+                  title: "Resume Season",
+                  message: `Resume "${record?.seasonName || "this season"}"?`,
+                  confirmLabel: "Resume Season",
+                  onConfirm: () => {
+                    if (record && record.setup) {
+                      const id = record.id || `sim-${Date.now()}`;
+                      const withId: SavedSimulationRecord = { ...record, id };
+                      const nextList = upsertSavedSimulation(withId, simScope);
+                      setSavedSimulations(nextList);
+                      setActiveSimulationId(id, simScope);
+                      setActiveSimIdState(id);
+                      setActiveSeasonSetup(withId.setup);
+                    }
+                    setActiveNav("active-season");
+                  },
+                });
               }}
             />
           ) : activeNav === "predictions" ? (
@@ -953,10 +978,21 @@ export default function DashboardOverview({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setActiveSimulationId(sim.id, simScope);
-                                    setActiveSimIdState(sim.id);
-                                    setActiveSeasonSetup(sim.setup);
-                                    setActiveNav("active-season");
+                                    const name =
+                                      sim.seasonName ||
+                                      sim.setup.seasonName ||
+                                      "this season";
+                                    setPendingSeasonAction({
+                                      title: "Resume Season",
+                                      message: `Resume "${name}"?`,
+                                      confirmLabel: "Resume Season",
+                                      onConfirm: () => {
+                                        setActiveSimulationId(sim.id, simScope);
+                                        setActiveSimIdState(sim.id);
+                                        setActiveSeasonSetup(sim.setup);
+                                        setActiveNav("active-season");
+                                      },
+                                    });
                                   }}
                                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-2 text-xs font-semibold text-white transition"
                                 >
@@ -966,15 +1002,33 @@ export default function DashboardOverview({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const nextList = deleteSavedSimulation(sim.id, simScope);
-                                    setSavedSimulations(nextList);
-                                    if (sim.id === activeSimulationId) {
-                                      const nextActive = nextList[0] ?? null;
-                                      setActiveSimIdState(nextActive?.id ?? null);
-                                      setActiveSeasonSetup(
-                                        nextActive?.setup ?? null
-                                      );
-                                    }
+                                    const name =
+                                      sim.seasonName ||
+                                      sim.setup.seasonName ||
+                                      "this simulation";
+                                    setPendingSeasonAction({
+                                      title: "Delete Simulation",
+                                      message: `Are you sure you want to delete "${name}"? This cannot be undone.`,
+                                      confirmLabel: "Delete",
+                                      danger: true,
+                                      onConfirm: () => {
+                                        const nextList = deleteSavedSimulation(
+                                          sim.id,
+                                          simScope
+                                        );
+                                        setSavedSimulations(nextList);
+                                        if (sim.id === activeSimulationId) {
+                                          const nextActive =
+                                            nextList[0] ?? null;
+                                          setActiveSimIdState(
+                                            nextActive?.id ?? null
+                                          );
+                                          setActiveSeasonSetup(
+                                            nextActive?.setup ?? null
+                                          );
+                                        }
+                                      },
+                                    });
                                   }}
                                   className="rounded-xl border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/10 transition"
                                 >
@@ -1246,6 +1300,21 @@ export default function DashboardOverview({
             </div>
           </div>
         </div>
+      )}
+      {pendingSeasonAction && (
+        <ConfirmModal
+          open={true}
+          danger={Boolean(pendingSeasonAction.danger)}
+          title={pendingSeasonAction.title}
+          message={pendingSeasonAction.message}
+          confirmLabel={pendingSeasonAction.confirmLabel}
+          onConfirm={() => {
+            const fn = pendingSeasonAction.onConfirm;
+            setPendingSeasonAction(null);
+            fn();
+          }}
+          onCancel={() => setPendingSeasonAction(null)}
+        />
       )}
     </div>
   );

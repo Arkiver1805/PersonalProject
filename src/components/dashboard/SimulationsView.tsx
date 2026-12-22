@@ -264,8 +264,8 @@ export default function SimulationsView({
       </div>
 
       {/* Config Bar */}
-      <div className="torch-glass rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-4 text-xs">
+      <div className="torch-glass rounded-2xl p-4 space-y-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
               Season Name
@@ -275,7 +275,7 @@ export default function SimulationsView({
               value={seasonName}
               onChange={(e) => setSeasonName(e.target.value)}
               placeholder="e.g., Island of Strife"
-              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-44"
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
             />
           </div>
           <div>
@@ -287,13 +287,13 @@ export default function SimulationsView({
                 type="text"
                 value={hostSearch}
                 onChange={(e) => setHostSearch(e.target.value)}
-                placeholder="Search host..."
-                className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9] w-28"
+                placeholder="Search..."
+                className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9] w-24 shrink-0"
               />
               <select
                 value={hostId}
                 onChange={(e) => setHostId(e.target.value)}
-                className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-40"
+                className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9] flex-1 min-w-0"
               >
                 <option value="default">Jeff Probst (Default)</option>
                 {allCharacters
@@ -322,7 +322,7 @@ export default function SimulationsView({
               onChange={(e) =>
                 setSeasonFormat(e.target.value as "newbie" | "returnee")
               }
-              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
             >
               <option value="newbie">Newbie Season</option>
               <option value="returnee">Returnee Season</option>
@@ -335,13 +335,16 @@ export default function SimulationsView({
             <select
               value={tribeCount}
               onChange={(e) => setTribeCount(Number(e.target.value) as 2 | 3)}
-              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
             >
               <option value={1}>1 Tribe (Already Merged)</option>
               <option value={2}>2 Tribes</option>
               <option value={3}>3 Tribes</option>
             </select>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
               Merge / Jury At (Players Left)
@@ -354,32 +357,29 @@ export default function SimulationsView({
               onChange={(e) =>
                 setMergeAt(Math.max(2, Math.min(24, Number(e.target.value) || 2)))
               }
-              className="torch-input w-24 rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+              className="torch-input w-full rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
             />
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
-              Merge Tribe Name
+              Merge Tribe &amp; Color
             </p>
-            <input
-              type="text"
-              value={mergeName}
-              onChange={(e) => setMergeName(e.target.value)}
-              placeholder="Merged Tribe"
-              className="torch-input w-36 rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
-            />
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
-              Merge Color
-            </p>
-            <input
-              type="color"
-              value={mergeColor}
-              onChange={(e) => setMergeColor(e.target.value)}
-              className="h-8 w-12 cursor-pointer rounded-lg border border-[#4B724D]/40 bg-[#142214] p-0.5"
-              title="Pick Merged Tribe color"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={mergeName}
+                onChange={(e) => setMergeName(e.target.value)}
+                placeholder="Merged Tribe"
+                className="torch-input flex-1 min-w-0 rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+              />
+              <input
+                type="color"
+                value={mergeColor}
+                onChange={(e) => setMergeColor(e.target.value)}
+                className="h-8 w-10 shrink-0 cursor-pointer rounded-lg border border-[#4B724D]/40 bg-[#142214] p-0.5"
+                title="Pick Merged Tribe color"
+              />
+            </div>
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
@@ -388,7 +388,7 @@ export default function SimulationsView({
             <select
               value={challengeStyle}
               onChange={(e) => setChallengeStyle(e.target.value)}
-              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
             >
               <option value="Balanced">Balanced</option>
               <option value="Physical Heavy">Physical Heavy</option>
@@ -402,44 +402,12 @@ export default function SimulationsView({
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
-              Hidden Immunity Idol
-            </p>
-            <button
-              type="button"
-              onClick={() => setIdolsEnabled((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                idolsEnabled
-                  ? "border-[#D49B2A]/50 bg-[#D49B2A]/15 text-[#D49B2A]"
-                  : "border-[#4B724D]/40 bg-[#142214]/60 text-[#a7b5a6]"
-              }`}
-            >
-              {idolsEnabled ? "Enabled" : "Disabled"}
-            </button>
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
-              Pre-Existing Relationships
-            </p>
-            <button
-              type="button"
-              onClick={() => setPreExistingRelationships((prev) => !prev)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                preExistingRelationships
-                  ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
-                  : "border-[#4B724D]/40 bg-[#142214]/70 text-[#a7b5a6]"
-              }`}
-            >
-              {preExistingRelationships ? "Enabled" : "Disabled"}
-            </button>
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
               Predict Winner
             </p>
             <select
               value={predictedWinnerId}
               onChange={(e) => setPredictedWinnerId(e.target.value)}
-              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
             >
               {allAssigned.length === 0 ? (
                 <option>Assign castaways first...</option>
@@ -454,7 +422,43 @@ export default function SimulationsView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#4B724D]/25">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                Hidden Immunity Idol
+              </span>
+              <button
+                type="button"
+                onClick={() => setIdolsEnabled((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  idolsEnabled
+                    ? "border-[#D49B2A]/50 bg-[#D49B2A]/15 text-[#D49B2A]"
+                    : "border-[#4B724D]/40 bg-[#142214]/60 text-[#a7b5a6]"
+                }`}
+              >
+                {idolsEnabled ? "Enabled" : "Disabled"}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                Pre-Existing Relationships
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreExistingRelationships((prev) => !prev)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                  preExistingRelationships
+                    ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
+                    : "border-[#4B724D]/40 bg-[#142214]/70 text-[#a7b5a6]"
+                }`}
+              >
+                {preExistingRelationships ? "Enabled" : "Disabled"}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
           <button
             type="button"
             disabled={allAssigned.length < 2}
@@ -483,6 +487,7 @@ export default function SimulationsView({
             Play Round by Round
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
+        </div>
         </div>
       </div>
 
