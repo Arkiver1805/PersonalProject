@@ -672,7 +672,7 @@ export default function DashboardOverview({
           ) : activeNav === "relationships" ? (
             <RelationshipsView />
           ) : activeNav === "alliances" ? (
-            <AlliancesView />
+            <AlliancesView simScope={simScope} />
           ) : activeNav === "library" ? (
             <LibraryView />
           ) : activeNav === "profile" ? (

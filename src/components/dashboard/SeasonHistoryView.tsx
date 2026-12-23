@@ -384,6 +384,9 @@ export default function SeasonHistoryView({
                       if (!tribeColorMap.has("merge")) {
                         tribeColorMap.set("merge", "#D49B2A");
                       }
+                      if (!tribeColorMap.has("jury elimination")) {
+                        tribeColorMap.set("jury elimination", "#D49B2A");
+                      }
 
                       const avatarMap = new Map<string, string>(
                         Object.entries(characterAvatars)

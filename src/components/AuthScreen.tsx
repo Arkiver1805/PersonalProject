@@ -573,7 +573,7 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                           ? "Logging In..."
                           : "Creating Account..."
                         : mode === "login"
-                          ? "Log In to Simulate"
+                          ? "Log In"
                           : "Create Account"}
                       <ArrowRight className="h-4 w-4" />
                     </button>
@@ -589,7 +589,7 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                       }
                       className="inline-flex w-full items-center justify-center rounded-xl border border-[#4B724D]/50 bg-[#142214]/60 hover:bg-[#223A21]/60 px-4 py-2.5 text-xs font-medium text-[#c4cfc3] transition"
                     >
-                      Continue as Guest (Preview)
+                      Continue as Guest
                     </button>
                   </form>
 

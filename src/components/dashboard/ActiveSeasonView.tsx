@@ -2552,17 +2552,18 @@ export default function ActiveSeasonView({
         directedId && directedId !== "auto"
           ? eligibleFinalists.find((f) => f.id === directedId)
           : null;
+      const relSign = finaleFormat === "jury-eliminate" ? -1 : 1;
       const chosen =
         directedFinalist ??
         [...eligibleFinalists].sort(
           (a, b) =>
             b.social * 0.5 +
             b.strategy * 0.5 +
-            juryRelBonus(juror.id, b.id) +
+            juryRelBonus(juror.id, b.id) * relSign +
             Math.random() * 3 -
             (a.social * 0.5 +
               a.strategy * 0.5 +
-              juryRelBonus(juror.id, a.id) +
+              juryRelBonus(juror.id, a.id) * relSign +
               Math.random() * 3)
         )[0];
       tally[chosen.id] = (tally[chosen.id] || 0) + 1;
@@ -3161,7 +3162,7 @@ export default function ActiveSeasonView({
           onClick={() => setSelectedLikelyTarget(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-[#4B724D]/60 bg-[#111b12] p-5 space-y-4 shadow-2xl"
+            className="torch-glass w-full max-w-xl rounded-2xl border border-[#4B724D]/40 p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -3179,7 +3180,7 @@ export default function ActiveSeasonView({
 
             <div className="flex items-center justify-between gap-3 rounded-xl border border-[#4B724D]/40 bg-[#142214]/70 p-3">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="h-9 w-9 rounded-full overflow-hidden bg-[#142214] border border-white/20 flex items-center justify-center text-xs font-bold shrink-0">
+                <div className="h-12 w-12 rounded-xl overflow-hidden bg-[#142214] border border-white/20 flex items-center justify-center text-sm font-bold shrink-0">
                   {selectedLikelyTarget.voter.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -3206,7 +3207,7 @@ export default function ActiveSeasonView({
               </span>
 
               <div className="flex items-center gap-2 min-w-0">
-                <div className="h-9 w-9 rounded-full overflow-hidden bg-[#142214] border border-[#C84B22]/70 flex items-center justify-center text-xs font-bold shrink-0">
+                <div className="h-12 w-12 rounded-xl overflow-hidden bg-[#142214] border border-[#C84B22]/70 flex items-center justify-center text-sm font-bold shrink-0">
                   {selectedLikelyTarget.target.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -3256,26 +3257,77 @@ export default function ActiveSeasonView({
               </div>
             </div>
 
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[#a7b5a6]">Target Threat Score:</span>
-                <span className="font-mono font-semibold text-[#D49B2A]">
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                  Threat Score
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-[#D49B2A]">
                   {selectedLikelyTarget.targetThreat.toFixed(1)}
-                </span>
+                </p>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#a7b5a6]">Relationship:</span>
-                <span className="font-semibold text-[#f2efe9]">
+              <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                  Relationship
+                </p>
+                <p className="mt-0.5 text-xs font-semibold text-[#f2efe9] truncate">
                   {selectedLikelyTarget.relLabel}
-                </span>
+                </p>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#a7b5a6]">Shared Alliance:</span>
-                <span className="font-semibold text-[#f2efe9]">
+              <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                  Shared Alliance
+                </p>
+                <p className="mt-0.5 text-xs font-semibold text-[#f2efe9]">
                   {selectedLikelyTarget.sharedAlliance ? "Yes" : "No"}
-                </span>
+                </p>
               </div>
             </div>
+
+            {(() => {
+              const t = selectedLikelyTarget.target;
+              const tResume = resumeScores[t.id] || 0;
+              const tAdvs = advantages[t.id] || [];
+              const reasons: string[] = [];
+              if (selectedLikelyTarget.targetThreat >= 7) {
+                reasons.push(`High overall threat score (${selectedLikelyTarget.targetThreat.toFixed(1)}) makes them a dangerous endgame contender.`);
+              }
+              if (t.physical >= 7) {
+                reasons.push(`Strong physical competitor (PHY ${t.physical}/10) likely to win immunity challenges.`);
+              }
+              if (t.strategy >= 7) {
+                reasons.push(`Calculated strategist (STR ${t.strategy}/10) capable of orchestrating blindsides.`);
+              }
+              if (t.social >= 7) {
+                reasons.push(`High social game (SOC ${t.social}/10) makes them a major jury threat.`);
+              }
+              if (tResume >= 1) {
+                reasons.push(`Strong jury resume (+${tResume.toFixed(1)}) increases their odds of winning at Final Tribal Council.`);
+              }
+              if (!selectedLikelyTarget.sharedAlliance) {
+                reasons.push(`Outside ${selectedLikelyTarget.voter.name.split(" ")[0]}'s alliance, making them a safe consensus target.`);
+              } else {
+                reasons.push(`Shares an alliance — targeting them would be a strategic blindside.`);
+              }
+              if (selectedLikelyTarget.relLabel && selectedLikelyTarget.relLabel !== "Neutral") {
+                reasons.push(`Relationship status: ${selectedLikelyTarget.relLabel}.`);
+              }
+              if (tAdvs.length > 0) {
+                reasons.push(`Known advantage holder (${tAdvs.join(", ")}), creating urgency to flush or eliminate.`);
+              }
+              return (
+                <div className="rounded-xl border border-[#D49B2A]/25 bg-black/30 p-3.5 space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#D49B2A]">
+                    Reasons to Target {t.name.split(" ")[0]}
+                  </p>
+                  <ul className="space-y-1 text-[11px] text-[#e7e1d5] list-disc list-inside leading-relaxed">
+                    {reasons.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
 
             <div className="rounded-xl border border-[#D49B2A]/25 bg-[#D49B2A]/10 p-3 text-[11px] text-[#e7e1d5] leading-relaxed">
               <span className="font-semibold text-[#D49B2A]">Why target: </span>
@@ -4348,7 +4400,10 @@ export default function ActiveSeasonView({
                             eliminated.some(
                               (e) =>
                                 e.char.id === id &&
-                                e.tribeName === "Merged Tribe"
+                                (e.tribeName === "Merged Tribe" ||
+                                  e.tribeName ===
+                                    (setup?.mergeName || "Merged Tribe") ||
+                                  e.tribeName.toLowerCase().includes("merge"))
                             );
                           if (
                             !isVisibleParticipant(idA) ||
@@ -7127,7 +7182,7 @@ setup?.tribes.find((t) =>
           onClick={() => setSelectedLikelyTarget(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-[#4B724D]/60 bg-[#111b12] p-5 space-y-4 shadow-2xl"
+            className="torch-glass w-full max-w-xl rounded-2xl border border-[#4B724D]/40 p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -7145,7 +7200,7 @@ setup?.tribes.find((t) =>
 
             <div className="flex items-center justify-between gap-3 rounded-xl border border-[#4B724D]/40 bg-[#142214]/70 p-3">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="h-9 w-9 rounded-full overflow-hidden bg-[#142214] border border-white/20 flex items-center justify-center text-xs font-bold shrink-0">
+                <div className="h-12 w-12 rounded-xl overflow-hidden bg-[#142214] border border-white/20 flex items-center justify-center text-sm font-bold shrink-0">
                   {selectedLikelyTarget.voter.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -7172,7 +7227,7 @@ setup?.tribes.find((t) =>
               </span>
 
               <div className="flex items-center gap-2 min-w-0">
-                <div className="h-9 w-9 rounded-full overflow-hidden bg-[#142214] border border-[#C84B22]/70 flex items-center justify-center text-xs font-bold shrink-0">
+                <div className="h-12 w-12 rounded-xl overflow-hidden bg-[#142214] border border-[#C84B22]/70 flex items-center justify-center text-sm font-bold shrink-0">
                   {selectedLikelyTarget.target.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -7222,26 +7277,77 @@ setup?.tribes.find((t) =>
               </div>
             </div>
 
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[#a7b5a6]">Target Threat Score:</span>
-                <span className="font-mono font-semibold text-[#D49B2A]">
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                  Threat Score
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-bold text-[#D49B2A]">
                   {selectedLikelyTarget.targetThreat.toFixed(1)}
-                </span>
+                </p>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#a7b5a6]">Relationship:</span>
-                <span className="font-semibold text-[#f2efe9]">
+              <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                  Relationship
+                </p>
+                <p className="mt-0.5 text-xs font-semibold text-[#f2efe9] truncate">
                   {selectedLikelyTarget.relLabel}
-                </span>
+                </p>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#a7b5a6]">Shared Alliance:</span>
-                <span className="font-semibold text-[#f2efe9]">
+              <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                  Shared Alliance
+                </p>
+                <p className="mt-0.5 text-xs font-semibold text-[#f2efe9]">
                   {selectedLikelyTarget.sharedAlliance ? "Yes" : "No"}
-                </span>
+                </p>
               </div>
             </div>
+
+            {(() => {
+              const t = selectedLikelyTarget.target;
+              const tResume = resumeScores[t.id] || 0;
+              const tAdvs = advantages[t.id] || [];
+              const reasons: string[] = [];
+              if (selectedLikelyTarget.targetThreat >= 7) {
+                reasons.push(`High overall threat score (${selectedLikelyTarget.targetThreat.toFixed(1)}) makes them a dangerous endgame contender.`);
+              }
+              if (t.physical >= 7) {
+                reasons.push(`Strong physical competitor (PHY ${t.physical}/10) likely to win immunity challenges.`);
+              }
+              if (t.strategy >= 7) {
+                reasons.push(`Calculated strategist (STR ${t.strategy}/10) capable of orchestrating blindsides.`);
+              }
+              if (t.social >= 7) {
+                reasons.push(`High social game (SOC ${t.social}/10) makes them a major jury threat.`);
+              }
+              if (tResume >= 1) {
+                reasons.push(`Strong jury resume (+${tResume.toFixed(1)}) increases their odds of winning at Final Tribal Council.`);
+              }
+              if (!selectedLikelyTarget.sharedAlliance) {
+                reasons.push(`Outside ${selectedLikelyTarget.voter.name.split(" ")[0]}'s alliance, making them a safe consensus target.`);
+              } else {
+                reasons.push(`Shares an alliance — targeting them would be a strategic blindside.`);
+              }
+              if (selectedLikelyTarget.relLabel && selectedLikelyTarget.relLabel !== "Neutral") {
+                reasons.push(`Relationship status: ${selectedLikelyTarget.relLabel}.`);
+              }
+              if (tAdvs.length > 0) {
+                reasons.push(`Known advantage holder (${tAdvs.join(", ")}), creating urgency to flush or eliminate.`);
+              }
+              return (
+                <div className="rounded-xl border border-[#D49B2A]/25 bg-black/30 p-3.5 space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#D49B2A]">
+                    Reasons to Target {t.name.split(" ")[0]}
+                  </p>
+                  <ul className="space-y-1 text-[11px] text-[#e7e1d5] list-disc list-inside leading-relaxed">
+                    {reasons.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
 
             <div className="rounded-xl border border-[#D49B2A]/25 bg-[#D49B2A]/10 p-3 text-[11px] text-[#e7e1d5] leading-relaxed">
               <span className="font-semibold text-[#D49B2A]">Why target: </span>
@@ -7511,8 +7617,16 @@ setup?.tribes.find((t) =>
                     ? tribes.find((t) => t.id === 99)?.color ||
                       setup?.mergeColor ||
                       "#D49B2A"
-                    : tribes.find((t) => t.name === name)?.color ||
-                      setup?.tribes.find((t) => t.name === name)?.color ||
+                    : tribes.find(
+                        (t) =>
+                          t.name.trim().toLowerCase() ===
+                          name.trim().toLowerCase()
+                      )?.color ||
+                      setup?.tribes.find(
+                        (t) =>
+                          t.name.trim().toLowerCase() ===
+                          name.trim().toLowerCase()
+                      )?.color ||
                       "#4B724D";
                 const tribeColor = findColor(tribeParts[0]);
                 const secondTribeColor =

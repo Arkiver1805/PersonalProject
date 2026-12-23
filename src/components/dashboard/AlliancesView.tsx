@@ -138,7 +138,10 @@ function analyzeAlliance(members: CharacterRecord[]) {
   return { stability, longevity, likelyFlipper };
 }
 
-export default function AlliancesView() {
+export default function AlliancesView({ simScope }: { simScope?: string }) {
+  const alliancesKey = simScope
+    ? `simvivor_alliances_${simScope}`
+    : "simvivor_alliances";
   const [characters, setCharacters] = useState<CharacterRecord[]>([]);
   const [castGroups, setCastGroups] = useState<
     Array<{ id: string; name: string; memberIds: string[] }>
@@ -151,10 +154,15 @@ export default function AlliancesView() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [alliances, setAlliances] = useState<FormedAlliance[]>([]);
+  const [pendingDeleteAlliance, setPendingDeleteAlliance] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [pendingFormAlliance, setPendingFormAlliance] = useState(false);
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("simvivor_alliances");
+      const saved = localStorage.getItem(alliancesKey);
       if (saved) setAlliances(JSON.parse(saved));
       const savedGroups = localStorage.getItem("simvivor_cast_groups");
       if (savedGroups) setCastGroups(JSON.parse(savedGroups));
@@ -214,7 +222,7 @@ export default function AlliancesView() {
     const next = [newAlliance, ...alliances];
     setAlliances(next);
     try {
-      localStorage.setItem("simvivor_alliances", JSON.stringify(next));
+      localStorage.setItem(alliancesKey, JSON.stringify(next));
     } catch {
       // ignore
     }
@@ -226,7 +234,7 @@ export default function AlliancesView() {
     const next = alliances.filter((a) => a.id !== id);
     setAlliances(next);
     try {
-      localStorage.setItem("simvivor_alliances", JSON.stringify(next));
+      localStorage.setItem(alliancesKey, JSON.stringify(next));
     } catch {
       // ignore
     }
@@ -266,26 +274,6 @@ export default function AlliancesView() {
               placeholder="e.g., Final Three"
               className="torch-input w-full rounded-xl px-3.5 py-2 text-xs text-[#f2efe9]"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#c4cfc3] mb-1.5">
-              Alliance Type
-            </label>
-            <select
-              value={allianceType}
-              onChange={(e) => setAllianceType(e.target.value)}
-              className="torch-input w-full rounded-xl px-3.5 py-2 text-xs text-[#f2efe9]"
-            >
-              <option value="Alliance">Alliance</option>
-              <option value="Secret Alliance">Secret Alliance</option>
-              <option value="Voting Bloc">Voting Bloc</option>
-              <option value="Cross-Alliance Voting Bloc">
-                Cross-Alliance Voting Bloc
-              </option>
-              <option value="Sub-Alliance">Sub-Alliance</option>
-              <option value="Final Deal">Final Deal</option>
-            </select>
           </div>
 
           <div>
@@ -361,12 +349,86 @@ export default function AlliancesView() {
                 {insights.likelyFlipper}
               </span>
             </div>
+            <div className="flex justify-between text-[#a7b5a6]">
+              <span>Alliance Glue:</span>
+              <span className="text-emerald-400 font-semibold">
+                {selectedMembers.length >= 2
+                  ? [...selectedMembers].sort(
+                      (a, b) =>
+                        b.social - b.strategy * 0.3 - (a.social - a.strategy * 0.3)
+                    )[0].name
+                  : "—"}
+              </span>
+            </div>
+            {selectedMembers.length >= 2 && (() => {
+              const avgPhy = (
+                selectedMembers.reduce((s, m) => s + m.physical, 0) /
+                selectedMembers.length
+              ).toFixed(1);
+              const avgSoc = (
+                selectedMembers.reduce((s, m) => s + m.social, 0) /
+                selectedMembers.length
+              ).toFixed(1);
+              const avgStr = (
+                selectedMembers.reduce((s, m) => s + m.strategy, 0) /
+                selectedMembers.length
+              ).toFixed(1);
+              const topPhy = [...selectedMembers].sort(
+                (a, b) => b.physical - a.physical
+              )[0];
+              const topSoc = [...selectedMembers].sort(
+                (a, b) => b.social - a.social
+              )[0];
+              const topStr = [...selectedMembers].sort(
+                (a, b) => b.strategy - a.strategy
+              )[0];
+              return (
+                <div className="pt-2 mt-2 border-t border-[#4B724D]/30 space-y-2">
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="rounded-lg bg-[#0a120a]/80 border border-white/10 p-1.5">
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">PHY Avg</p>
+                      <p className="font-mono text-xs font-bold text-[#D49B2A]">{avgPhy}</p>
+                    </div>
+                    <div className="rounded-lg bg-[#0a120a]/80 border border-white/10 p-1.5">
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">SOC Avg</p>
+                      <p className="font-mono text-xs font-bold text-emerald-400">{avgSoc}</p>
+                    </div>
+                    <div className="rounded-lg bg-[#0a120a]/80 border border-white/10 p-1.5">
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">STR Avg</p>
+                      <p className="font-mono text-xs font-bold text-[#C84B22]">{avgStr}</p>
+                    </div>
+                  </div>
+                  <div className="space-y-1 text-[11px]">
+                    <div className="flex justify-between">
+                      <span className="text-[#a7b5a6]">Physical Beast:</span>
+                      <span className="text-[#f2efe9] font-medium">
+                        {topPhy.name} ({topPhy.physical}/10)
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#a7b5a6]">Social Butterfly:</span>
+                      <span className="text-[#f2efe9] font-medium">
+                        {topSoc.name} ({topSoc.social}/10)
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#a7b5a6]">Mastermind:</span>
+                      <span className="text-[#f2efe9] font-medium">
+                        {topStr.name} ({topStr.strategy}/10)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <button
             type="button"
             disabled={selectedMembers.length < 2}
-            onClick={handleFormAlliance}
+            onClick={() => {
+              if (selectedMembers.length >= 2) setPendingFormAlliance(true);
+            }}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Form Alliance
@@ -388,25 +450,44 @@ export default function AlliancesView() {
             {alliances.map((a) => (
               <div
                 key={a.id}
-                className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/70 p-4 flex items-start justify-between gap-3"
+                className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/70 p-5 flex items-start justify-between gap-3"
               >
-                <div className="space-y-1.5 text-xs flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-bold text-[#f2efe9]">{a.name}</p>
-                    <span className="rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
-                      {a.type || "Alliance"}
+                <div className="space-y-3 text-xs flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4B724D]/25 pb-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-base font-bold text-[#f2efe9]">{a.name}</p>
+                      <span className="rounded-full border border-[#4B724D]/50 bg-[#223A21] px-2.5 py-0.5 text-[10px] font-semibold text-[#8fb891]">
+                        {a.stage}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-[#a7b5a6]">
+                      Founder: <strong className="text-[#f2efe9]">{a.founderName}</strong>
                     </span>
                   </div>
-                  <p className="text-[#a7b5a6]">
-                    Founder: {a.founderName} · {a.stage} ·{" "}
-                    {a.memberNames.join(", ")}
-                  </p>
-                  <p className="text-[11px] text-[#D49B2A]">
-                    Stability: {a.stability}% · {a.longevity}
-                  </p>
-                  <p className="text-[11px] text-[#C84B22]">
-                    Most Likely to Flip: {a.likelyFlipper}
-                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {a.memberNames.map((name) => (
+                      <span
+                        key={name}
+                        className="rounded-lg border border-white/10 bg-black/30 px-2 py-0.5 text-[11px] text-[#f2efe9]"
+                      >
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">Stability</p>
+                      <p className="font-semibold text-[#D49B2A]">
+                        {a.stability}% · {a.longevity}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">Likely Flip</p>
+                      <p className="font-semibold text-[#C84B22] truncate">
+                        {a.likelyFlipper}
+                      </p>
+                    </div>
+                  </div>
                   <FlipRiskPieChart
                     members={a.memberNames.map((name) => {
                       const char = characters.find((c) => c.name === name);
@@ -438,8 +519,33 @@ export default function AlliancesView() {
                               `Tribal ${round}: ${a.likelyFlipper} flips — "${a.name}" crumbles!`
                             );
                           } else {
+                            const memChars = a.memberNames
+                              .map((n) => characters.find((c) => c.name === n))
+                              .filter(Boolean);
+                            let relNote = "";
+                            if (memChars.length >= 2) {
+                              const c1 = memChars[round % memChars.length]!;
+                              const c2 = memChars[(round + 1) % memChars.length]!;
+                              let relObj: Record<string, string> = {};
+                              if (typeof c1.relationships === "string") {
+                                try {
+                                  relObj = JSON.parse(c1.relationships) || {};
+                                } catch {
+                                  relObj = {};
+                                }
+                              } else if (c1.relationships && typeof c1.relationships === "object") {
+                                relObj = c1.relationships as Record<string, string>;
+                              }
+                              const rawRel = relObj[c2.id];
+                              if (rawRel && rawRel.toLowerCase() !== "neutral") {
+                                const fmt = rawRel
+                                  .replace(/-/g, " ")
+                                  .replace(/\b\w/g, (ch) => ch.toUpperCase());
+                                relNote = ` (${c1.name.split(" ")[0]} & ${c2.name.split(" ")[0]}: ${fmt})`;
+                              }
+                            }
                             events.push(
-                              `Tribal ${round}: "${a.name}" holds together and votes as a bloc.`
+                              `Tribal ${round}: "${a.name}" holds together${relNote} and votes as a bloc.`
                             );
                           }
                         }
@@ -516,7 +622,9 @@ export default function AlliancesView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleDeleteAlliance(a.id)}
+                  onClick={() =>
+                    setPendingDeleteAlliance({ id: a.id, name: a.name })
+                  }
                   title="Disband Alliance"
                   className="rounded-lg p-1.5 text-[#a7b5a6] hover:text-[#C84B22] transition"
                 >
@@ -615,6 +723,88 @@ export default function AlliancesView() {
             </div>
           )}
         </div>
+      {pendingFormAlliance && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setPendingFormAlliance(false)}
+        >
+          <div
+            className="torch-glass w-full max-w-sm rounded-2xl border border-[#4B724D]/40 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-bold text-[#f2efe9]">
+              Form Alliance?
+            </h3>
+            <p className="text-xs text-[#b7c4b6]">
+              Create{" "}
+              <strong className="text-[#f2efe9]">
+                {allianceName.trim() || `Alliance #${alliances.length + 1}`}
+              </strong>{" "}
+              ({stage}) with {selectedMembers.length} members?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingFormAlliance(false)}
+                className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-[#b7c4b6] hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleFormAlliance();
+                  setPendingFormAlliance(false);
+                }}
+                className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                Form Alliance
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingDeleteAlliance && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setPendingDeleteAlliance(null)}
+        >
+          <div
+            className="torch-glass w-full max-w-sm rounded-2xl border border-[#4B724D]/40 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-bold text-[#f2efe9]">
+              Delete Alliance?
+            </h3>
+            <p className="text-xs text-[#b7c4b6]">
+              Are you sure you want to delete{" "}
+              <strong className="text-[#f2efe9]">
+                {pendingDeleteAlliance.name}
+              </strong>
+              ? This cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteAlliance(null)}
+                className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-[#b7c4b6] hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleDeleteAlliance(pendingDeleteAlliance.id);
+                  setPendingDeleteAlliance(null);
+                }}
+                className="rounded-lg bg-[#C84B22] hover:bg-[#d9562b] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
