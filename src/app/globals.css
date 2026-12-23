@@ -53,3 +53,15 @@ body {
   border-color: #D49B2A;
   box-shadow: 0 0 0 3px rgba(212, 155, 42, 0.18);
 }
+
+html[data-theme="light"] body {
+  filter: brightness(1.12) saturate(1.08);
+  background-color: #162617;
+}
+
+html[data-reduce-motion="true"] *,
+html[data-animations="false"] * {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}

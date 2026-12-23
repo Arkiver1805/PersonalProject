@@ -1,10 +1,59 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Palette, Database, Download, Upload, AlertTriangle } from "lucide-react";
 
+interface SimvivorSettings {
+  theme: "dark" | "light" | "system";
+  animations: boolean;
+  reduceMotion: boolean;
+  compactSidebar: boolean;
+}
+
+const DEFAULT_SETTINGS: SimvivorSettings = {
+  theme: "dark",
+  animations: true,
+  reduceMotion: false,
+  compactSidebar: false,
+};
+
+function applySettingsToDom(s: SimvivorSettings) {
+  if (typeof document === "undefined") return;
+  const resolvedTheme =
+    s.theme === "system"
+      ? window.matchMedia("(prefers-color-scheme: light)").matches
+        ? "light"
+        : "dark"
+      : s.theme;
+  document.documentElement.dataset.theme = resolvedTheme;
+  document.documentElement.dataset.animations = String(s.animations);
+  document.documentElement.dataset.reduceMotion = String(s.reduceMotion);
+  document.documentElement.dataset.compactSidebar = String(s.compactSidebar);
+  window.dispatchEvent(new CustomEvent("simvivor:settings", { detail: s }));
+}
+
 export default function SettingsView() {
-  const [theme, setTheme] = useState<"dark" | "light" | "system">("dark");
+  const [settings, setSettings] = useState<SimvivorSettings>(() => {
+    if (typeof window === "undefined") return DEFAULT_SETTINGS;
+    try {
+      const raw = localStorage.getItem("simvivor_settings");
+      if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    } catch {
+      // ignore
+    }
+    return DEFAULT_SETTINGS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("simvivor_settings", JSON.stringify(settings));
+    } catch {
+      // ignore
+    }
+    applySettingsToDom(settings);
+  }, [settings]);
+
+  const theme = settings.theme;
 
   return (
     <div className="space-y-5">
@@ -42,7 +91,9 @@ export default function SettingsView() {
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTheme(t.id)}
+                onClick={() =>
+                  setSettings((prev) => ({ ...prev, theme: t.id }))
+                }
                 className={`rounded-xl border p-3 text-center font-medium transition ${
                   theme === t.id
                     ? "border-[#C84B22] bg-[#223A21]/70 text-[#f2efe9]"
@@ -59,17 +110,47 @@ export default function SettingsView() {
               <span className="text-[#c4cfc3]">
                 Enable Flame &amp; Ember Animations
               </span>
-              <input type="checkbox" defaultChecked className="accent-[#4B724D]" />
+              <input
+                type="checkbox"
+                checked={settings.animations}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    animations: e.target.checked,
+                  }))
+                }
+                className="accent-[#4B724D]"
+              />
             </label>
             <label className="flex items-center justify-between">
               <span className="text-[#c4cfc3]">
                 Reduce Motion (Disable flickering effects)
               </span>
-              <input type="checkbox" className="accent-[#4B724D]" />
+              <input
+                type="checkbox"
+                checked={settings.reduceMotion}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    reduceMotion: e.target.checked,
+                  }))
+                }
+                className="accent-[#4B724D]"
+              />
             </label>
             <label className="flex items-center justify-between">
               <span className="text-[#c4cfc3]">Compact Sidebar View</span>
-              <input type="checkbox" className="accent-[#4B724D]" />
+              <input
+                type="checkbox"
+                checked={settings.compactSidebar}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    compactSidebar: e.target.checked,
+                  }))
+                }
+                className="accent-[#4B724D]"
+              />
             </label>
           </div>
         </div>

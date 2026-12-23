@@ -202,6 +202,8 @@ export default function ActiveSeasonView({
     "mutual" | "a-to-b" | "b-to-a"
   >("mutual");
   const [relSearch, setRelSearch] = useState("");
+  const [relTribeFilter, setRelTribeFilter] = useState("all");
+  const [relTypeFilter, setRelTypeFilter] = useState("all");
   const [advantages, setAdvantages] = useState<Record<string, string[]>>({});
   const [resumeScores, setResumeScores] = useState<Record<string, number>>({});
   const [seasonName, setSeasonName] = useState(
@@ -1548,6 +1550,7 @@ export default function ActiveSeasonView({
     let extraVoteTargetName: string | null = null;
     let extraVotePlayerId: string | null = null;
     let removeOneVote = false;
+    const blockedVoterIds = new Set<string>();
     if (forcedAdvantages.length > 0 && scored.length > 1) {
       for (const fa of forcedAdvantages) {
         const fPlayer = vulnerable.find((m) => m.id === fa.playerId);
@@ -1587,7 +1590,7 @@ export default function ActiveSeasonView({
               (m) => m.id !== fPlayer.id && m.id !== booted.id
             ) ||
             targetTribe.members.find((m) => m.id !== fPlayer.id);
-          if (stealFrom) removeOneVote = true;
+          if (stealFrom) blockedVoterIds.add(stealFrom.id);
           extraVoteTargetName = extraTarget.name;
           extraVotePlayerId = fPlayer.id;
           roundLogs.push(
@@ -1599,7 +1602,7 @@ export default function ActiveSeasonView({
               ? targetTribe.members.find((m) => m.id === fa.targetId)
               : null) ||
             targetTribe.members.find((m) => m.id !== fPlayer.id);
-          if (blockTarget) removeOneVote = true;
+          if (blockTarget) blockedVoterIds.add(blockTarget.id);
           roundLogs.push(
             `🚫 Day ${currentDay}: ${fPlayer.name} plays Block-a-Vote${blockTarget ? ` on ${blockTarget.name}` : ""}!`
           );
@@ -1608,7 +1611,7 @@ export default function ActiveSeasonView({
             targetTribe.members.find(
               (m) => m.id !== fPlayer.id && m.id !== booted.id
             ) || targetTribe.members.find((m) => m.id !== fPlayer.id);
-          if (blocked) removeOneVote = true;
+          if (blocked) blockedVoterIds.add(blocked.id);
           roundLogs.push(
             `✨ Day ${currentDay}: ${fPlayer.name} plays Block-a-Vote${blocked ? ` on ${blocked.name}` : ""}!`
           );
@@ -1730,6 +1733,10 @@ export default function ActiveSeasonView({
     if (hasDirected) {
       const tally: Record<string, number> = {};
       voters.forEach((voter) => {
+        if (blockedVoterIds.has(voter.id)) {
+          voterMap[voter.id] = "—";
+          return;
+        }
         const dirId = directedVotes[voter.id];
         const dirTarget =
           dirId && dirId !== "auto"
@@ -1835,6 +1842,10 @@ export default function ActiveSeasonView({
             vulnerable.find((m) => m.id !== voter.id && m.id !== targetChar.id) ??
             vulnerable.find((m) => m.id !== voter.id) ??
             targetChar;
+        }
+        if (blockedVoterIds.has(voter.id)) {
+          voterMap[voter.id] = "—";
+          continue;
         }
         votes.push(targetChar.name);
         voterMap[voter.id] = targetChar.name;
@@ -2144,6 +2155,8 @@ export default function ActiveSeasonView({
     const tallyCounts: Record<string, number> = {};
     Object.values(reveal.voterMap).forEach((raw) => {
       if (
+        !raw ||
+        raw === "—" ||
         raw === "Banked" ||
         raw === "Safety" ||
         raw === "Shot (Safe)" ||
@@ -2152,6 +2165,7 @@ export default function ActiveSeasonView({
         return;
       }
       raw.split(" / ").forEach((name) => {
+        if (!name || name === "—") return;
         if (canceledName && name === canceledName) return;
         tallyCounts[name] = (tallyCounts[name] || 0) + 1;
       });
@@ -3540,10 +3554,11 @@ export default function ActiveSeasonView({
               onClick={() => setShowDirectorTools(false)}
             >
               <div
-                className="torch-glass w-full max-w-6xl h-[760px] max-h-[92vh] overflow-y-auto flex flex-col rounded-2xl p-6 space-y-4 border border-[#4B724D]/40"
+                style={{ height: "min(820px, 85vh)", maxHeight: "85vh" }}
+                className="torch-glass w-full max-w-7xl overflow-y-auto flex flex-col rounded-2xl p-6 space-y-4 border border-[#4B724D]/40"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex items-center justify-between border-b border-[#4B724D]/30 pb-3">
+                <div className="flex items-center justify-between border-b border-[#4B724D]/30 pb-3 shrink-0">
                   <div className="flex items-center gap-2">
                     <Sliders className="h-4 w-4 text-[#D49B2A]" />
                     <h3 className="text-sm font-bold text-[#f2efe9]">
@@ -3558,7 +3573,7 @@ export default function ActiveSeasonView({
                     Close
                   </button>
                 </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 shrink-0">
                 {(
                   [
                     { id: "stats", label: "Edit Stats", icon: Sliders },
@@ -3641,6 +3656,7 @@ export default function ActiveSeasonView({
               </div>
 
               {directorTab === "stats" && (
+                <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
                   <div>
                     <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
@@ -3691,6 +3707,52 @@ export default function ActiveSeasonView({
                     );
                   })()}
                 </div>
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-[50vh] overflow-y-auto pr-1">
+                  {remaining.map((m) => {
+                    const isSelected = (selectedPlayerId || remaining[0]?.id) === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSelectedPlayerId(m.id)}
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition ${
+                          isSelected
+                            ? "border-[#D49B2A] bg-[#D49B2A]/15"
+                            : "border-[#4B724D]/30 bg-[#0c120d]/60 hover:border-[#4B724D]"
+                        }`}
+                      >
+                        <div className="h-12 w-12 rounded-xl overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-sm font-bold text-[#D49B2A]">
+                          {m.image_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={m.image_url} alt={m.name} className="h-full w-full object-cover" />
+                          ) : (
+                            m.name[0]?.toUpperCase()
+                          )}
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#f2efe9] truncate w-full">
+                          {m.name}
+                        </span>
+                        <span className="text-[10px] text-[#a7b5a6]">
+                          P:{m.physical} S:{m.social} ST:{m.strategy}
+                        </span>
+                        {(advantages[m.id] || []).length > 0 && (
+                          <div className="flex flex-wrap justify-center gap-1 pt-0.5 w-full">
+                            {(advantages[m.id] || []).map((adv, i) => (
+                              <span
+                                key={`${m.id}-adv-${i}`}
+                                className="rounded-full border border-[#D49B2A]/60 bg-[#D49B2A]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#f2ca68] truncate max-w-full"
+                                title={adv}
+                              >
+                                ✦ {adv}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                </div>
               )}
 
               {directorTab === "alliances" && (
@@ -3735,7 +3797,7 @@ export default function ActiveSeasonView({
                       No alliances created yet.
                     </p>
                   ) : (
-                    <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[55vh] overflow-y-auto pr-1 items-start">
                       {alliances.map((al) => {
                         const memberTribes = Array.from(
                           new Set(
@@ -3829,7 +3891,7 @@ export default function ActiveSeasonView({
                               </button>
                             </div>
                           </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {(editingAllianceId === al.id
                               ? remaining
                               : remaining
@@ -3865,7 +3927,7 @@ export default function ActiveSeasonView({
                                   }`}
                                 >
                                   <div className="flex items-center gap-2 min-w-0">
-                                    <div className="h-5 w-5 rounded-full overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-[9px] font-bold shrink-0">
+                                    <div className="h-10 w-10 rounded-xl overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-xs font-bold shrink-0">
                                       {m.image_url ? (
                                         // eslint-disable-next-line @next/next/no-img-element
                                         <img
@@ -4169,17 +4231,118 @@ export default function ActiveSeasonView({
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      <input
-                        type="text"
-                        value={relSearch}
-                        onChange={(e) => setRelSearch(e.target.value)}
-                        placeholder="Search castaway or relationship (e.g. Ara, Rival)..."
-                        className="torch-input w-full sm:w-72 rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
-                      />
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={relSearch}
+                          onChange={(e) => setRelSearch(e.target.value)}
+                          placeholder="Search castaway or relationship (e.g. Ara, Rival)..."
+                          className="torch-input w-full sm:w-72 rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                        />
+                        <select
+                          value={relTribeFilter}
+                          onChange={(e) => setRelTribeFilter(e.target.value)}
+                          className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                        >
+                          <option value="all">All Tribes</option>
+                          <option value="cross">Cross-Tribe</option>
+                          <option value="juror">Juror</option>
+                          {tribes.map((t) => (
+                            <option key={t.id} value={String(t.id)}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={relTypeFilter}
+                          onChange={(e) => setRelTypeFilter(e.target.value)}
+                          className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
+                        >
+                          <option value="all">All Relationships</option>
+                          <option value="positive">Positive / Allied</option>
+                          <option value="neutral">Neutral / Complicated</option>
+                          <option value="hostile">Hostile / Negative</option>
+                        </select>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[55vh] overflow-y-auto pr-1">
                       {Object.entries(relationships)
                         .filter(([key, label]) => {
                           const [idA, idB] = key.split("::");
+                          if (relTribeFilter !== "all") {
+                            const tA = tribes.find((t) =>
+                              t.members.some((m) => m.id === idA)
+                            );
+                            const tB = tribes.find((t) =>
+                              t.members.some((m) => m.id === idB)
+                            );
+                            const hasJ = eliminated.some(
+                              (e) =>
+                                (e.char.id === idA || e.char.id === idB) &&
+                                e.tribeName === "Merged Tribe"
+                            );
+                            if (relTribeFilter === "juror" && !hasJ) return false;
+                            if (
+                              relTribeFilter === "cross" &&
+                              (hasJ || !tA || !tB || tA.id === tB.id)
+                            )
+                              return false;
+                            if (
+                              relTribeFilter !== "juror" &&
+                              relTribeFilter !== "cross" &&
+                              String(tA?.id) !== relTribeFilter &&
+                              String(tB?.id) !== relTribeFilter
+                            )
+                              return false;
+                          }
+                          if (relTypeFilter !== "all") {
+                            const norm = label
+                              .trim()
+                              .toLowerCase()
+                              .replace(/-/g, " ");
+                            const isHostile = [
+                              "rival",
+                              "bitter rival",
+                              "target",
+                              "distrust",
+                              "betrayed",
+                              "annoyed by",
+                              "annoyed",
+                              "dislikes",
+                              "enemy",
+                              "blood feud",
+                              "nemesis",
+                              "arch nemesis",
+                            ].includes(norm);
+                            const isPositive = [
+                              "close ally",
+                              "ally",
+                              "friend",
+                              "friendly",
+                              "loyal",
+                              "voting bloc",
+                              "working together",
+                              "ride or die",
+                              "soulmates",
+                              "unbreakable bond",
+                              "trust",
+                              "trusts",
+                              "secret alliance",
+                              "showmance",
+                              "crush",
+                              "mentor",
+                              "protégé",
+                              "respect",
+                            ].includes(norm);
+                            if (relTypeFilter === "positive" && !isPositive)
+                              return false;
+                            if (relTypeFilter === "hostile" && !isHostile)
+                              return false;
+                            if (
+                              relTypeFilter === "neutral" &&
+                              (isPositive || isHostile)
+                            )
+                              return false;
+                          }
                           const isVisibleParticipant = (id: string) =>
                             remaining.some((m) => m.id === id) ||
                             eliminated.some(
@@ -4307,8 +4470,9 @@ export default function ActiveSeasonView({
                                         }
                                       : isCrossTribe
                                         ? {
-                                            borderColor: "#D49B2A66",
-                                            color: "#f2ca68",
+                                            backgroundImage: `linear-gradient(90deg, ${tribeA.color}40, ${tribeB.color}40)`,
+                                            borderColor: `${tribeA.color}80`,
+                                            color: "#f2efe9",
                                           }
                                         : {
                                             borderColor: `${sameTribe!.color}66`,
@@ -4406,6 +4570,7 @@ export default function ActiveSeasonView({
               )}
 
               {directorTab === "advantages" && (
+                <div className="space-y-4">
                 <div className="flex flex-wrap items-end gap-3">
                   <div>
                     <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
@@ -4587,6 +4752,52 @@ export default function ActiveSeasonView({
                     );
                   })()}
                 </div>
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-[50vh] overflow-y-auto pr-1">
+                  {remaining.map((m) => {
+                    const isSelected = (selectedPlayerId || remaining[0]?.id) === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSelectedPlayerId(m.id)}
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition ${
+                          isSelected
+                            ? "border-[#D49B2A] bg-[#D49B2A]/15"
+                            : "border-[#4B724D]/30 bg-[#0c120d]/60 hover:border-[#4B724D]"
+                        }`}
+                      >
+                        <div className="h-12 w-12 rounded-xl overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-sm font-bold text-[#D49B2A]">
+                          {m.image_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={m.image_url} alt={m.name} className="h-full w-full object-cover" />
+                          ) : (
+                            m.name[0]?.toUpperCase()
+                          )}
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#f2efe9] truncate w-full">
+                          {m.name}
+                        </span>
+                        <span className="text-[10px] text-[#a7b5a6]">
+                          P:{m.physical} S:{m.social} ST:{m.strategy}
+                        </span>
+                        {(advantages[m.id] || []).length > 0 && (
+                          <div className="flex flex-wrap justify-center gap-1 pt-0.5 w-full">
+                            {(advantages[m.id] || []).map((adv, i) => (
+                              <span
+                                key={`${m.id}-adv-${i}`}
+                                className="rounded-full border border-[#D49B2A]/60 bg-[#D49B2A]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#f2ca68] truncate max-w-full"
+                                title={adv}
+                              >
+                                ✦ {adv}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                </div>
               )}
 
               {directorTab === "returnee" && (
@@ -4680,6 +4891,40 @@ export default function ActiveSeasonView({
                       >
                         Bring Back to Game
                       </button>
+                    </div>
+                  )}
+                  {eliminated.length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-[50vh] overflow-y-auto pr-1 pt-1">
+                      {eliminated.map((e) => {
+                        const isSelected = (returneeId || eliminated[0]?.char.id) === e.char.id;
+                        return (
+                          <button
+                            key={e.char.id}
+                            type="button"
+                            onClick={() => setReturneeId(e.char.id)}
+                            className={`flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition ${
+                              isSelected
+                                ? "border-[#C84B22] bg-[#C84B22]/15"
+                                : "border-[#4B724D]/30 bg-[#0c120d]/60 hover:border-[#4B724D]"
+                            }`}
+                          >
+                            <div className="h-12 w-12 rounded-xl overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-sm font-bold text-[#a7b5a6]">
+                              {e.char.image_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={e.char.image_url} alt={e.char.name} className="h-full w-full object-cover grayscale" />
+                              ) : (
+                                e.char.name[0]?.toUpperCase()
+                              )}
+                            </div>
+                            <span className="text-[11px] font-semibold text-[#f2efe9] truncate w-full">
+                              {e.char.name}
+                            </span>
+                            <span className="text-[10px] text-[#a7b5a6]">
+                              Day {e.day}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

@@ -75,6 +75,24 @@ export default function SeasonHistoryView({
   const [activeTab, setActiveTab] = useState<"boot" | "timeline" | "votes">(
     "boot"
   );
+  const [characterAvatars, setCharacterAvatars] = useState<
+    Record<string, string>
+  >({});
+
+  useEffect(() => {
+    fetch("/api/characters")
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data?.characters)) {
+          const map: Record<string, string> = {};
+          for (const c of data.characters) {
+            if (c?.name && c?.image_url) map[c.name] = c.image_url;
+          }
+          setCharacterAvatars(map);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     try {
@@ -349,22 +367,27 @@ export default function SeasonHistoryView({
                       const snap = selected.snapshot;
                       const tribeColorMap = new Map<string, string>();
                       for (const t of snap?.setup?.tribes ?? []) {
-                        if (t.name && t.color) tribeColorMap.set(t.name, t.color);
+                        if (t.name && t.color) tribeColorMap.set(t.name.trim().toLowerCase(), t.color);
                       }
                       for (const t of snap?.tribes ?? []) {
-                        if (t.name && t.color) tribeColorMap.set(t.name, t.color);
+                        if (t.name && t.color) tribeColorMap.set(t.name.trim().toLowerCase(), t.color);
                       }
                       if (snap?.setup?.mergeTribeName && snap?.setup?.mergeColor) {
                         tribeColorMap.set(
-                          snap.setup.mergeTribeName,
+                          snap.setup.mergeTribeName.trim().toLowerCase(),
                           snap.setup.mergeColor
                         );
                       }
-                      if (!tribeColorMap.has("Merged Tribe")) {
-                        tribeColorMap.set("Merged Tribe", "#D49B2A");
+                      if (!tribeColorMap.has("merged tribe")) {
+                        tribeColorMap.set("merged tribe", "#D49B2A");
+                      }
+                      if (!tribeColorMap.has("merge")) {
+                        tribeColorMap.set("merge", "#D49B2A");
                       }
 
-                      const avatarMap = new Map<string, string>();
+                      const avatarMap = new Map<string, string>(
+                        Object.entries(characterAvatars)
+                      );
                       for (const t of [
                         ...(snap?.setup?.tribes ?? []),
                         ...(snap?.tribes ?? []),
@@ -375,10 +398,11 @@ export default function SeasonHistoryView({
                           if (m.name && img) avatarMap.set(m.name, img);
                         }
                       }
-                      for (const m of snap?.eliminated ?? []) {
-                        const img =
-                          m.image_url || m.avatar || m.imageUrl || m.image;
-                        if (m.name && img) avatarMap.set(m.name, img);
+                      for (const m of (snap?.eliminated ?? []) as Array<Record<string, unknown>>) {
+                        const charObj = (m.char as Record<string, unknown> | undefined) ?? m;
+                        const name = charObj.name as string | undefined;
+                        const img = (charObj.image_url || charObj.avatar || charObj.imageUrl || charObj.image) as string | undefined;
+                        if (name && img) avatarMap.set(name, img);
                       }
 
                       const ordinal = (n: number) => {
@@ -523,7 +547,7 @@ export default function SeasonHistoryView({
                               1 +
                               idx;
                             const tribeColor =
-                              tribeColorMap.get(b.tribeName) || "#4B724D";
+                              tribeColorMap.get(b.tribeName?.trim().toLowerCase() || "") || "#4B724D";
                             const avatar = avatarMap.get(b.name);
                             return (
                               <li
@@ -592,7 +616,14 @@ export default function SeasonHistoryView({
                     <p className="text-xs text-[#a7b5a6]">No events logged.</p>
                   ) : (
                     <ul className="space-y-1.5 max-h-96 overflow-y-auto pr-1 text-[11px] text-[#c4cfc3]">
-                      {selected.logs.map((entry, idx) => (
+                      {selected.logs
+                        .filter(
+                          (entry) =>
+                            !/lets out a quiet sigh of relief|gives a subtle nod to their alliance|glances nervously across the fire|exchanges a knowing look|smiles faintly/i.test(
+                              entry
+                            )
+                        )
+                        .map((entry, idx) => (
                         <li
                           key={idx}
                           className="rounded-lg bg-[#142214]/60 px-2.5 py-1.5 border border-[#4B724D]/25"
