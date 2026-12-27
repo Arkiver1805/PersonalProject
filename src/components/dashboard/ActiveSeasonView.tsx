@@ -92,6 +92,7 @@ export default function ActiveSeasonView({
   const [sayTargetId, setSayTargetId] = useState<string>("");
   const [saySpeakerId, setSaySpeakerId] = useState<string>("");
   const [winner, setWinner] = useState<CharacterRecord | null>(null);
+  const [isRestoring, setIsRestoring] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -435,6 +436,8 @@ export default function ActiveSeasonView({
       }
     } catch {
       // Ignore malformed saved state
+    } finally {
+      setIsRestoring(false);
     }
   }, [setup]);
 

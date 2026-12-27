@@ -115,9 +115,27 @@ export function upsertSavedSimulation(
         ? { ...s, logs: (s.logs || []).slice(0, 30) }
         : { ...s, logs: (s.logs || []).slice(0, 10) }
     );
-    localStorage.setItem(simsKey, JSON.stringify(slimNext));
-    localStorage.setItem(activeIdKey, record.id);
-    return slimNext;
+    try {
+      localStorage.setItem(simsKey, JSON.stringify(slimNext));
+      localStorage.setItem(activeIdKey, record.id);
+      return slimNext;
+    } catch {
+      const minimalNext = next.map((s) =>
+        s.id === record.id
+          ? { ...s, logs: [] }
+          : { ...s, logs: [], votingHistory: [], conversations: [] }
+      );
+      try {
+        localStorage.setItem(simsKey, JSON.stringify(minimalNext));
+        localStorage.setItem(activeIdKey, record.id);
+        return minimalNext;
+      } catch {
+        const onlyCurrent = [{ ...record, logs: [] }];
+        localStorage.setItem(simsKey, JSON.stringify(onlyCurrent));
+        localStorage.setItem(activeIdKey, record.id);
+        return onlyCurrent;
+      }
+    }
   }
   return next;
 }
