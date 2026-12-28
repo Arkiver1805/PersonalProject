@@ -152,6 +152,14 @@ export default function AdminView({
     { id: string; name: string; physical: number; social: number; strategy: number }[]
   >([]);
   const [previewItem, setPreviewItem] = useState<LibraryItem | null>(null);
+  const [replyTarget, setReplyTarget] = useState<{
+    id: string;
+    title: string;
+    reporter_username?: string;
+  } | null>(null);
+  const [replyMessage, setReplyMessage] = useState(
+    "Thank you for your report. An administrator has reviewed it."
+  );
   const [confirmDeleteUser, setConfirmDeleteUser] =
     useState<AdminUserRow | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -1117,14 +1125,14 @@ export default function AdminView({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full table-fixed text-left text-xs">
               <thead>
                 <tr className="border-b border-[#4B724D]/30 text-[10px] uppercase tracking-wider text-[#a7b5a6]">
-                  <th className="py-2 pr-3">Castaway</th>
-                  <th className="py-2 pr-3">Creator</th>
-                  <th className="py-2 pr-3">Stats</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 text-right">Moderation</th>
+                  <th className="py-2 pr-3 w-[24%]">Castaway</th>
+                  <th className="py-2 pr-3 w-[16%]">Creator</th>
+                  <th className="py-2 pr-3 w-[18%]">Stats</th>
+                  <th className="py-2 pr-3 w-[14%]">Status</th>
+                  <th className="py-2 text-right w-[28%]">Moderation</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -1161,7 +1169,8 @@ export default function AdminView({
                         {item.library_status}
                       </span>
                     </td>
-                    <td className="py-2.5 text-right space-x-1.5">
+                    <td className="py-2.5 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => setPreviewItem(item)}
@@ -1198,6 +1207,7 @@ export default function AdminView({
                         <Star className="h-3 w-3" />
                         {item.is_featured ? "Unfeature" : "Feature"}
                       </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1401,6 +1411,22 @@ export default function AdminView({
                       >
                         {r.status}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyTarget({
+                            id: r.id,
+                            title: r.title,
+                            reporter_username: r.reporter_username,
+                          });
+                          setReplyMessage(
+                            "Thank you for your report. An administrator has reviewed it."
+                          );
+                        }}
+                        className="rounded-lg border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-2.5 py-1 text-[10px] text-[#D49B2A] hover:bg-[#D49B2A]/25 transition"
+                      >
+                        Reply
+                      </button>
                       {r.status !== "resolved" && (
                         <button
                           type="button"
@@ -1618,7 +1644,7 @@ export default function AdminView({
               <button
                 type="button"
                 onClick={() => {
-                  handleModerateLibrary(previewItem.id, {
+                  moderateCharacter(previewItem.id, {
                     is_featured: previewItem.is_featured ? 0 : 1,
                   });
                   setPreviewItem(null);
@@ -1676,7 +1702,7 @@ export default function AdminView({
               <button
                 type="button"
                 onClick={() => {
-                  handleModerateLibrary(previewItem.id, {
+                  moderateCharacter(previewItem.id, {
                     is_featured: previewItem.is_featured ? 0 : 1,
                   });
                   setPreviewItem(null);
@@ -1775,7 +1801,7 @@ export default function AdminView({
               <button
                 type="button"
                 onClick={() => {
-                  handleModerateLibrary(previewItem.id, {
+                  moderateCharacter(previewItem.id, {
                     is_featured: previewItem.is_featured ? 0 : 1,
                   });
                   setPreviewItem(null);
@@ -1855,6 +1881,56 @@ export default function AdminView({
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {replyTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="torch-glass w-full max-w-md rounded-2xl border border-[#D49B2A]/40 p-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-[#f2efe9]">
+                Reply to {replyTarget.reporter_username || "User"}
+              </h3>
+              <p className="text-xs text-[#a7b5a6] mt-0.5 truncate">
+                Re: {replyTarget.title}
+              </p>
+            </div>
+            <textarea
+              rows={3}
+              value={replyMessage}
+              onChange={(e) => setReplyMessage(e.target.value)}
+              className="torch-input w-full rounded-xl p-3 text-xs text-[#f2efe9]"
+              placeholder="Write your reply..."
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReplyTarget(null)}
+                className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs text-[#a7b5a6] hover:text-white transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!replyMessage.trim()) return;
+                  await fetch("/api/notifications", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      title: `Admin Reply: ${replyTarget.title}`,
+                      message: replyMessage.trim(),
+                      target_username: replyTarget.reporter_username,
+                    }),
+                  }).catch(() => {});
+                  updateReportStatus(replyTarget.id, "resolved");
+                  setReplyTarget(null);
+                }}
+                className="rounded-xl bg-[#C84B22] hover:bg-[#d9582d] px-4 py-1.5 text-xs font-semibold text-white transition"
+              >
+                Send &amp; Resolve
+              </button>
             </div>
           </div>
         </div>

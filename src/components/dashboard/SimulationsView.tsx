@@ -49,6 +49,7 @@ export interface FormulaWeights {
 
 export interface SimulationSetup {
   seasonName: string;
+  seasonLogoUrl?: string;
   seasonFormat: "newbie" | "returnee" | "mixed";
   tribes: TribeConfig[];
   mergeAt: number;
@@ -59,6 +60,11 @@ export interface SimulationSetup {
   preExistingRelationships?: boolean;
   predictedWinnerId: string;
   hostName?: string;
+  locationTheme?: string;
+  finalFormat?: "final2" | "final3";
+  shotInTheDark?: boolean;
+  exileIsland?: boolean;
+  tribeSwaps?: boolean;
   formulaWeights?: FormulaWeights;
 }
 
@@ -70,6 +76,12 @@ export default function SimulationsView({
   onStartRoundByRound?: (setup: SimulationSetup) => void;
 }) {
   const [tribeCount, setTribeCount] = useState<2 | 3>(2);
+  const [seasonLogoUrl, setSeasonLogoUrl] = useState("");
+  const [locationTheme, setLocationTheme] = useState("island");
+  const [finalFormat, setFinalFormat] = useState<"final2" | "final3">("final3");
+  const [shotInTheDark, setShotInTheDark] = useState(false);
+  const [exileIsland, setExileIsland] = useState(false);
+  const [tribeSwaps, setTribeSwaps] = useState(true);
   const [castSize, setCastSize] = useState<number>(18);
   const [castSizeInput, setCastSizeInput] = useState<string>("18");
   const [formulaTab, setFormulaTab] = useState<"preMerge" | "merge" | "ftc">(
@@ -103,6 +115,9 @@ export default function SimulationsView({
   const [castGroups, setCastGroups] = useState<
     { id: string; name: string; memberIds: string[] }[]
   >([]);
+  const [tribePresets, setTribePresets] = useState<
+    { id: string; name: string; color: string; memberIds?: string[] }[]
+  >([]);
 
   useEffect(() => {
     try {
@@ -110,6 +125,11 @@ export default function SimulationsView({
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) setCastGroups(parsed);
+      }
+      const presetRaw = localStorage.getItem("simvivor_tribe_presets");
+      if (presetRaw) {
+        const parsed = JSON.parse(presetRaw);
+        if (Array.isArray(parsed)) setTribePresets(parsed);
       }
     } catch {
       // ignore
@@ -129,7 +149,7 @@ export default function SimulationsView({
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRandomize]);
 
@@ -268,15 +288,48 @@ export default function SimulationsView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
-              Season Name
+              Season Name &amp; Logo
             </p>
-            <input
-              type="text"
-              value={seasonName}
-              onChange={(e) => setSeasonName(e.target.value)}
-              placeholder="e.g., Island of Strife"
-              className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
-            />
+            <div className="flex items-center gap-1.5">
+              <label
+                title="Upload Season Logo"
+                className="relative h-8 w-8 shrink-0 rounded-lg border border-[#4B724D]/45 bg-[#142214]/70 hover:border-[#D49B2A]/60 flex items-center justify-center cursor-pointer overflow-hidden transition"
+              >
+                {seasonLogoUrl ? (
+                  <img
+                    src={seasonLogoUrl}
+                    alt="Season Logo"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="text-[10px] font-bold text-[#a7b5a6]">+</span>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") {
+                        setSeasonLogoUrl(reader.result);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <input
+                type="text"
+                value={seasonName}
+                onChange={(e) => setSeasonName(e.target.value)}
+                placeholder="e.g., Island of Strife"
+                className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
+              />
+            </div>
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
@@ -338,7 +391,7 @@ export default function SimulationsView({
               onChange={(e) => setTribeCount(Number(e.target.value) as 2 | 3)}
               className="torch-input rounded-lg px-3 py-1.5 text-xs text-[#f2efe9] w-full"
             >
-              <option value={1}>1 Tribe (Already Merged)</option>
+              <option value={1}>1 Tribe</option>
               <option value={2}>2 Tribes</option>
               <option value={3}>3 Tribes</option>
             </select>
@@ -423,8 +476,8 @@ export default function SimulationsView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#4B724D]/25">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-3 border-t border-[#4B724D]/25">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
             <div className="flex items-center gap-2">
               <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
                 Hidden Immunity Idol
@@ -432,11 +485,10 @@ export default function SimulationsView({
               <button
                 type="button"
                 onClick={() => setIdolsEnabled((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                  idolsEnabled
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${idolsEnabled
                     ? "border-[#D49B2A]/50 bg-[#D49B2A]/15 text-[#D49B2A]"
                     : "border-[#4B724D]/40 bg-[#142214]/60 text-[#a7b5a6]"
-                }`}
+                  }`}
               >
                 {idolsEnabled ? "Enabled" : "Disabled"}
               </button>
@@ -448,47 +500,124 @@ export default function SimulationsView({
               <button
                 type="button"
                 onClick={() => setPreExistingRelationships((prev) => !prev)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  preExistingRelationships
+                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${preExistingRelationships
                     ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
                     : "border-[#4B724D]/40 bg-[#142214]/70 text-[#a7b5a6]"
-                }`}
+                  }`}
               >
                 {preExistingRelationships ? "Enabled" : "Disabled"}
               </button>
             </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                Location
+              </span>
+              <select
+                value={locationTheme}
+                onChange={(e) => setLocationTheme(e.target.value)}
+                className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
+              >
+                <option value="island">Tropical Island</option>
+                <option value="jungle">Dense Jungle</option>
+                <option value="outback">Scorching Outback</option>
+                <option value="desert">Arid Desert</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                Final
+              </span>
+              <button
+                type="button"
+                onClick={() => setFinalFormat((f) => (f === "final3" ? "final2" : "final3"))}
+                className="rounded-lg border border-[#D49B2A]/50 bg-[#D49B2A]/15 px-3 py-1.5 text-xs font-semibold text-[#D49B2A] transition"
+              >
+                {finalFormat === "final3" ? "Final 3" : "Final 2"}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                Shot in the Dark
+              </span>
+              <button
+                type="button"
+                onClick={() => setShotInTheDark((v) => !v)}
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${shotInTheDark
+                    ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
+                    : "border-[#4B724D]/40 bg-[#142214]/70 text-[#a7b5a6]"
+                  }`}
+              >
+                {shotInTheDark ? "On" : "Off"}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                Exile Island
+              </span>
+              <button
+                type="button"
+                onClick={() => setExileIsland((v) => !v)}
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${exileIsland
+                    ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
+                    : "border-[#4B724D]/40 bg-[#142214]/70 text-[#a7b5a6]"
+                  }`}
+              >
+                {exileIsland ? "On" : "Off"}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#a7b5a6]">
+                Tribe Swaps
+              </span>
+              <button
+                type="button"
+                onClick={() => setTribeSwaps((v) => !v)}
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${tribeSwaps
+                    ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
+                    : "border-[#4B724D]/40 bg-[#142214]/70 text-[#a7b5a6]"
+                  }`}
+              >
+                {tribeSwaps ? "On" : "Off"}
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            disabled={allAssigned.length < 2}
-            onClick={() =>
-              onStartRoundByRound?.({
-                seasonName: seasonName.trim() || "Untitled Season",
-                seasonFormat,
-                tribes: activeTribes,
-                mergeAt,
-                mergeColor,
-                mergeName: mergeName.trim() || "Merged Tribe",
-                challengeStyle,
-                idolsEnabled,
-                preExistingRelationships,
-                predictedWinnerId,
-                hostName:
-                  hostId === "default"
-                    ? "Jeff Probst"
-                    : allCharacters.find((c) => c.id === hostId)?.name ||
+          <div className="flex items-center gap-2.5 shrink-0 self-end lg:self-auto">
+            <button
+              type="button"
+              disabled={allAssigned.length < 2}
+              onClick={() =>
+                onStartRoundByRound?.({
+                  seasonName: seasonName.trim() || "Untitled Season",
+                  seasonLogoUrl: seasonLogoUrl || undefined,
+                  seasonFormat,
+                  tribes: activeTribes,
+                  mergeAt,
+                  mergeColor,
+                  mergeName: mergeName.trim() || "Merged Tribe",
+                  challengeStyle,
+                  idolsEnabled,
+                  preExistingRelationships,
+                  predictedWinnerId,
+                  hostName:
+                    hostId === "default"
+                      ? "Jeff Probst"
+                      : allCharacters.find((c) => c.id === hostId)?.name ||
                       "Jeff Probst",
-                formulaWeights,
-              })
-            }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition disabled:opacity-45 disabled:cursor-not-allowed"
-          >
-            Play Round by Round
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+                  locationTheme,
+                  finalFormat,
+                  shotInTheDark,
+                  exileIsland,
+                  tribeSwaps,
+                  formulaWeights,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              Play Round by Round
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -676,7 +805,11 @@ export default function SimulationsView({
       {/* Dynamic 2- or 3-Tribe Grid */}
       <div
         className={`grid grid-cols-1 gap-4 ${
-          tribeCount === 3 ? "xl:grid-cols-3" : "xl:grid-cols-2"
+          tribeCount === 3
+            ? "xl:grid-cols-3"
+            : tribeCount === 2
+              ? "xl:grid-cols-2"
+              : "xl:grid-cols-1"
         }`}
       >
         {activeTribes.map((tribe) => (
@@ -732,49 +865,95 @@ export default function SimulationsView({
                 </span>
               </div>
 
-              {Number(tribeCount) !== 1 && (
-                <div className="flex items-center gap-1 shrink-0">
-                {TRIBE_PALETTE.map((swatch) => {
-                  const usedByOther = activeTribes.some(
-                    (other) =>
-                      other.id !== tribe.id &&
-                      other.color.toLowerCase() === swatch.hex.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={swatch.hex}
-                      type="button"
-                      disabled={usedByOther}
-                      title={
-                        usedByOther
-                          ? `${swatch.name} (used by another tribe)`
-                          : swatch.name
-                      }
-                      onClick={() =>
-                        updateTribe(tribe.id, { color: swatch.hex })
-                      }
-                      className={`h-4 w-4 rounded-full transition ${
-                        tribe.color.toLowerCase() === swatch.hex.toLowerCase()
-                          ? "ring-2 ring-white scale-110"
-                          : usedByOther
-                            ? "opacity-20 cursor-not-allowed"
-                            : "opacity-70 hover:opacity-100"
-                      }`}
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                  );
-                })}
-                <input
-                  type="color"
-                  value={tribe.color}
-                  onChange={(e) =>
-                    updateTribe(tribe.id, { color: e.target.value })
-                  }
-                  title="Custom Tribe Color"
-                  className="ml-1 h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
-                />
+              <div className="flex items-center gap-1.5 shrink-0">
+                {tribePresets.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const preset = tribePresets.find((p) => p.id === e.target.value);
+                      if (!preset) return;
+                      const presetMembers = (preset.memberIds || [])
+                        .map((mid) => allCharacters.find((c) => c.id === mid))
+                        .filter((c): c is CharacterRecord => Boolean(c));
+                      setTribes((prev) =>
+                        prev.map((tr) =>
+                          tr.id === tribe.id
+                            ? {
+                                ...tr,
+                                name: preset.name,
+                                color: preset.color,
+                                members:
+                                  presetMembers.length > 0 ? presetMembers : tr.members,
+                              }
+                            : tr
+                        )
+                      );
+                    }}
+                    className="torch-input rounded-lg px-2 py-1 text-[11px] mr-2"
+                    style={{ borderColor: `${tribe.color}66`, color: tribe.color }}
+                  >
+                    <option value="">Load Preset...</option>
+                    {tribePresets.map((p) => {
+                      const alreadyUsed = activeTribes.some(
+                        (other) =>
+                          other.id !== tribe.id &&
+                          other.name.trim().toLowerCase() === p.name.trim().toLowerCase()
+                      );
+                      return (
+                        <option key={p.id} value={p.id} disabled={alreadyUsed}>
+                          {p.name}
+                          {p.memberIds && p.memberIds.length > 0
+                            ? ` (${p.memberIds.length})`
+                            : ""}
+                          {alreadyUsed ? " (Used)" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+                {Number(tribeCount) !== 1 && (
+                  <div className="flex items-center gap-1 shrink-0">
+                  {TRIBE_PALETTE.map((swatch) => {
+                    const usedByOther = activeTribes.some(
+                      (other) =>
+                        other.id !== tribe.id &&
+                        other.color.toLowerCase() === swatch.hex.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        disabled={usedByOther}
+                        title={
+                          usedByOther
+                            ? `${swatch.name} (used by another tribe)`
+                            : swatch.name
+                        }
+                        onClick={() =>
+                          updateTribe(tribe.id, { color: swatch.hex })
+                        }
+                        className={`h-4 w-4 rounded-full transition ${tribe.color.toLowerCase() === swatch.hex.toLowerCase()
+                            ? "ring-2 ring-white scale-110"
+                            : usedByOther
+                              ? "opacity-20 cursor-not-allowed"
+                              : "opacity-70 hover:opacity-100"
+                          }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                    );
+                  })}
+                  <input
+                    type="color"
+                    value={tribe.color}
+                    onChange={(e) =>
+                      updateTribe(tribe.id, { color: e.target.value })
+                    }
+                    title="Custom Tribe Color"
+                    className="ml-1 h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
                 </div>
               )}
+              </div>
             </div>
 
             {tribe.members.length === 0 ? (
@@ -885,11 +1064,10 @@ export default function SimulationsView({
                 key={tab.id}
                 type="button"
                 onClick={() => setFormulaTab(tab.id)}
-                className={`rounded-lg px-3 py-1 font-medium transition ${
-                  formulaTab === tab.id
+                className={`rounded-lg px-3 py-1 font-medium transition ${formulaTab === tab.id
                     ? "bg-[#C84B22] text-white"
                     : "text-[#a7b5a6] hover:text-[#f2efe9]"
-                }`}
+                  }`}
               >
                 {tab.label}
               </button>
@@ -1180,25 +1358,25 @@ export default function SimulationsView({
                           const normalizedRel = rel.trim().toLowerCase();
                           const relColor =
                             normalizedRel === "ride-or-die" ||
-                            normalizedRel === "showmance" ||
-                            normalizedRel === "crush"
+                              normalizedRel === "showmance" ||
+                              normalizedRel === "crush"
                               ? "#f472b6"
                               : normalizedRel === "secret-alliance" ||
                                 normalizedRel === "close-ally" ||
                                 normalizedRel === "friend" ||
                                 normalizedRel === "ally" ||
                                 normalizedRel === "loyal"
-                              ? "#34d399"
-                              : normalizedRel === "arch-nemesis" ||
-                                normalizedRel === "nemesis" ||
-                                normalizedRel === "enemy"
-                              ? "#f87171"
-                              : normalizedRel === "rival" ||
-                                normalizedRel === "dislikes" ||
-                                normalizedRel === "target" ||
-                                normalizedRel === "distrust"
-                              ? "#fb923c"
-                              : "#8fb891";
+                                ? "#34d399"
+                                : normalizedRel === "arch-nemesis" ||
+                                  normalizedRel === "nemesis" ||
+                                  normalizedRel === "enemy"
+                                  ? "#f87171"
+                                  : normalizedRel === "rival" ||
+                                    normalizedRel === "dislikes" ||
+                                    normalizedRel === "target" ||
+                                    normalizedRel === "distrust"
+                                    ? "#fb923c"
+                                    : "#8fb891";
                           return (
                             <div
                               key={otherId}

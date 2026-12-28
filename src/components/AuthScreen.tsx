@@ -602,7 +602,7 @@ export default function AuthScreen({ initialUser }: AuthScreenProps) {
                           onClick={() => switchMode("signup")}
                           className="font-medium text-[#C84B22] hover:text-[#D49B2A] transition"
                         >
-                          Create an account / Sign Up
+                          Create an account
                         </button>
                       </>
                     ) : (

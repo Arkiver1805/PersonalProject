@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../../data";
 
 :root {
   --background: #0d160d;
@@ -28,11 +29,9 @@ body {
 
 /* Night-torch glassmorphism panel */
 .torch-glass {
-  background: linear-gradient(
-    145deg,
-    rgba(34, 58, 33, 0.55) 0%,
-    rgba(13, 22, 13, 0.82) 100%
-  );
+  background: linear-gradient(145deg,
+      rgba(34, 58, 33, 0.55) 0%,
+      rgba(13, 22, 13, 0.82) 100%);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border: 1px solid rgba(212, 155, 42, 0.22);
@@ -64,4 +63,8 @@ html[data-animations="false"] * {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+}
+
+html {
+  scrollbar-gutter: stable;
 }

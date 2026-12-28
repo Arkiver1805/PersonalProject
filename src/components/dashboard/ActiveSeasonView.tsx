@@ -1725,6 +1725,25 @@ export default function ActiveSeasonView({
       booted = runnerUp;
     }
 
+    if (setup?.exileIsland && targetTribe.members.length > 2) {
+      const exiled =
+        targetTribe.members[
+          Math.floor(Math.random() * targetTribe.members.length)
+        ];
+      roundLogs.push(
+        `🏝️ ${exiled.name} was sent to Exile Island before Tribal Council.`
+      );
+      if (setup.idolsEnabled && Math.random() < 0.3) {
+        setAdvantages((prev) => ({
+          ...prev,
+          [exiled.id]: [...(prev[exiled.id] || []), "Hidden Immunity Idol"],
+        }));
+        roundLogs.push(
+          `✨ ${exiled.name} found a Hidden Immunity Idol on Exile Island!`
+        );
+      }
+    }
+
     // Vote-by-vote readout (respecting any user-directed votes)
     const voters = targetTribe.members;
     const hasDirected = voters.some(
@@ -5310,9 +5329,19 @@ export default function ActiveSeasonView({
               }}
             >
               <div className="flex items-center justify-between">
-                <p className="text-sm font-bold" style={{ color: t.color }}>
-                  {t.name} ({t.members.length})
-                </p>
+                <div className="flex items-center gap-2">
+                  {t.logoUrl && (
+                    <img
+                      src={t.logoUrl}
+                      alt={t.name}
+                      className="h-7 w-7 rounded-lg object-cover border"
+                      style={{ borderColor: `${t.color}88` }}
+                    />
+                  )}
+                  <p className="text-sm font-bold" style={{ color: t.color }}>
+                    {t.name} ({t.members.length})
+                  </p>
+                </div>
                 <div className="flex items-center gap-3">
                   {t.members.length > 0 && (
                     <span className="text-[10px] font-mono text-[#a7b5a6]">

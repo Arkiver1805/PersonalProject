@@ -4,13 +4,16 @@ import React, { useState, useEffect } from "react";
 import { ConfirmModal } from "./ui/ConfirmModal";
 import SimulationsView, { type SimulationSetup } from "./dashboard/SimulationsView";
 import SeasonHistoryView from "./dashboard/SeasonHistoryView";
-import PredictionsView from "./dashboard/PredictionsView";
+import ChallengesView from "./dashboard/ChallengesView";
+import StatsAnalyticsView from "./dashboard/StatsAnalyticsView";
+import TribalLogView from "./dashboard/TribalLogView";
 import CharactersView from "./dashboard/CharactersView";
 import RelationshipsView from "./dashboard/RelationshipsView";
 import AlliancesView from "./dashboard/AlliancesView";
 import LibraryView from "./dashboard/LibraryView";
+import TribesArchetypesView from "./dashboard/TribesArchetypesView";
+import HallOfFameView from "./dashboard/HallOfFameView";
 import ProfileView from "./dashboard/ProfileView";
-import SettingsView from "./dashboard/SettingsView";
 import AdminView from "./dashboard/AdminView";
 import HowItWorksView from "./dashboard/HowItWorksView";
 import ReportView from "./dashboard/ReportView";
@@ -35,9 +38,18 @@ import {
   Heart,
   Shield,
   BookOpen,
+  Flag,
+  Crown,
+  Package,
+  Swords,
+  Sparkles,
+  MapPin,
+  BarChart3,
+  ScrollText,
   User,
   Settings,
   Lock,
+  Award,
   SlidersHorizontal,
   Plus,
   FileText,
@@ -51,7 +63,6 @@ import {
   LogOut,
   Sliders,
   Database,
-  Flag,
   Megaphone,
 } from "lucide-react";
 
@@ -68,7 +79,9 @@ const SIDEBAR_GROUPS = [
       { id: "overview", label: "Overview", icon: Home, active: true },
       { id: "simulations", label: "Simulations", icon: PlayCircle },
       { id: "history", label: "Season history", icon: History },
-      { id: "predictions", label: "Predictions", icon: TrendingUp },
+      { id: "challenges", label: "Challenges", icon: Flame },
+      { id: "analytics", label: "Analytics", icon: BarChart3 },
+      { id: "tribal-log", label: "Tribal Log", icon: ScrollText },
     ],
   },
   {
@@ -78,6 +91,8 @@ const SIDEBAR_GROUPS = [
       { id: "relationships", label: "Relationships", icon: Heart },
       { id: "alliances", label: "Alliances", icon: Shield },
       { id: "library", label: "Library", icon: BookOpen },
+      { id: "tribes-archetypes", label: "Archetypes", icon: Flag },
+      { id: "hall-of-fame", label: "Hall of Fame", icon: Crown },
     ],
   },
   {
@@ -85,7 +100,6 @@ const SIDEBAR_GROUPS = [
     items: [
       { id: "profile", label: "Profile", icon: User },
       { id: "notifications", label: "Notifications", icon: Bell },
-      { id: "settings", label: "Settings", icon: Settings },
     ],
   },
   {
@@ -179,7 +193,7 @@ export default function DashboardOverview({
           });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [currentUser?.role]);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [savedSimSummary, setSavedSimSummary] = useState<{
@@ -441,100 +455,47 @@ export default function DashboardOverview({
       <div className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-1 gap-6 px-5 py-6">
         {/* Left Sidebar */}
         {activeNav !== "active-season" && (
-        <aside className="hidden lg:flex w-56 shrink-0 flex-col torch-glass rounded-2xl p-4 h-fit">
-          <nav className="space-y-5">
-            {currentUser?.role === "admin" ? (
-              <div>
-                <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7c8e7b]">
-                  ADMIN
-                </p>
-                <ul className="space-y-1">
-                  {[
-                    { id: "admin", label: "Overview", icon: Home },
-                    { id: "admin-accounts", label: "Users & Roles", icon: Users },
-                    {
-                      id: "admin-library",
-                      label: "Library Queue",
-                      icon: BookOpen,
-                      badge: adminCounts.pendingLibrary,
-                      badgeClass: "bg-[#D49B2A]/20 text-[#f2ca68]",
-                    },
-                    {
-                      id: "admin-reports",
-                      label: "Reports & Flags",
-                      icon: Flag,
-                      badge: adminCounts.openReports,
-                      badgeClass: "bg-[#C84B22]/25 text-[#fca5a5]",
-                    },
-                    {
-                      id: "admin-announcements",
-                      label: "Announcements",
-                      icon: Megaphone,
-                    },
-                    {
-                      id: "admin-rules",
-                      label: "Global Rules",
-                      icon: Sliders,
-                    },
-                    {
-                      id: "admin-db",
-                      label: "Database & Logs",
-                      icon: Database,
-                    },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    const isActive = activeNav === item.id;
-                    return (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => setActiveNav(item.id)}
-                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition ${isActive
-                            ? "bg-[#f2efe9] text-[#0d160d] shadow-sm"
-                            : "text-[#c4cfc3] hover:bg-[#223A21]/50 hover:text-[#f2efe9]"
-                            }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <Icon
-                              className={`h-4 w-4 ${isActive ? "text-[#C84B22]" : "text-[#D49B2A]"
-                                }`}
-                            />
-                            {item.label}
-                          </span>
-                          {"badge" in item &&
-                            typeof item.badge === "number" &&
-                            item.badge > 0 && (
-                              <span
-                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${item.badgeClass}`}
-                              >
-                                {item.badge}
-                              </span>
-                            )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <div className="mt-4 pt-3 border-t border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => setActiveNav("overview")}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#a7b5a6] hover:bg-[#223A21]/50 hover:text-[#f2efe9] transition"
-                  >
-                    ← Back to Simvivor App
-                  </button>
-                </div>
-              </div>
-            ) : (
-              SIDEBAR_GROUPS.filter(
-                (group) => !(isGuest && group.label === "ACCOUNT")
-              ).map((group) => (
-                <div key={group.label}>
+          <aside className="hidden lg:flex w-56 shrink-0 flex-col torch-glass rounded-2xl p-4 h-fit">
+            <nav className="space-y-5">
+              {currentUser?.role === "admin" ? (
+                <div>
                   <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7c8e7b]">
-                    {group.label}
+                    ADMIN
                   </p>
                   <ul className="space-y-1">
-                    {group.items.map((item) => {
+                    {[
+                      { id: "admin", label: "Overview", icon: Home },
+                      { id: "admin-accounts", label: "Users & Roles", icon: Users },
+                      {
+                        id: "admin-library",
+                        label: "Library Queue",
+                        icon: BookOpen,
+                        badge: adminCounts.pendingLibrary,
+                        badgeClass: "bg-[#D49B2A]/20 text-[#f2ca68]",
+                      },
+                      {
+                        id: "admin-reports",
+                        label: "Reports & Flags",
+                        icon: Flag,
+                        badge: adminCounts.openReports,
+                        badgeClass: "bg-[#C84B22]/25 text-[#fca5a5]",
+                      },
+                      {
+                        id: "admin-announcements",
+                        label: "Announcements",
+                        icon: Megaphone,
+                      },
+                      {
+                        id: "admin-rules",
+                        label: "Global Rules",
+                        icon: Sliders,
+                      },
+                      {
+                        id: "admin-db",
+                        label: "Database & Logs",
+                        icon: Database,
+                      },
+                    ].map((item) => {
                       const Icon = item.icon;
                       const isActive = activeNav === item.id;
                       return (
@@ -549,26 +510,79 @@ export default function DashboardOverview({
                           >
                             <span className="flex items-center gap-2.5">
                               <Icon
-                                className={`h-4 w-4 ${isActive ? "text-[#C84B22]" : "text-[#8fa08e]"
+                                className={`h-4 w-4 ${isActive ? "text-[#C84B22]" : "text-[#D49B2A]"
                                   }`}
                               />
                               {item.label}
                             </span>
-                            {isActive && (
-                              <span className="rounded bg-[#C84B22]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#C84B22]">
-                                Active
-                              </span>
-                            )}
+                            {"badge" in item &&
+                              typeof item.badge === "number" &&
+                              item.badge > 0 && (
+                                <span
+                                  className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${item.badgeClass}`}
+                                >
+                                  {item.badge}
+                                </span>
+                              )}
                           </button>
                         </li>
                       );
                     })}
                   </ul>
+                  <div className="mt-4 pt-3 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("overview")}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#a7b5a6] hover:bg-[#223A21]/50 hover:text-[#f2efe9] transition"
+                    >
+                      ← Back to Simvivor App
+                    </button>
+                  </div>
                 </div>
-              ))
-            )}
-          </nav>
-        </aside>
+              ) : (
+                SIDEBAR_GROUPS.filter(
+                  (group) => !(isGuest && group.label === "ACCOUNT")
+                ).map((group) => (
+                  <div key={group.label}>
+                    <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7c8e7b]">
+                      {group.label}
+                    </p>
+                    <ul className="space-y-1">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = activeNav === item.id;
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => setActiveNav(item.id)}
+                              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition ${isActive
+                                ? "bg-[#f2efe9] text-[#0d160d] shadow-sm"
+                                : "text-[#c4cfc3] hover:bg-[#223A21]/50 hover:text-[#f2efe9]"
+                                }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <Icon
+                                  className={`h-4 w-4 ${isActive ? "text-[#C84B22]" : "text-[#8fa08e]"
+                                    }`}
+                                />
+                                {item.label}
+                              </span>
+                              {isActive && (
+                                <span className="rounded bg-[#C84B22]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#C84B22]">
+                                  Active
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </nav>
+          </aside>
         )}
 
         {/* Main Content Area */}
@@ -662,8 +676,12 @@ export default function DashboardOverview({
                 });
               }}
             />
-          ) : activeNav === "predictions" ? (
-            <PredictionsView username={displayName} />
+          ) : activeNav === "challenges" ? (
+            <ChallengesView onLaunchSetup={() => setActiveNav("simulations")} />
+          ) : activeNav === "analytics" ? (
+            <StatsAnalyticsView />
+          ) : activeNav === "tribal-log" ? (
+            <TribalLogView />
           ) : activeNav === "characters" ? (
             <CharactersView
               isGuest={isGuest}
@@ -675,6 +693,10 @@ export default function DashboardOverview({
             <AlliancesView simScope={simScope} />
           ) : activeNav === "library" ? (
             <LibraryView />
+          ) : activeNav === "tribes-archetypes" ? (
+            <TribesArchetypesView />
+          ) : activeNav === "hall-of-fame" ? (
+            <HallOfFameView />
           ) : activeNav === "profile" ? (
             <ProfileView username={displayName} />
           ) : activeNav === "notifications" ? (
@@ -741,8 +763,8 @@ export default function DashboardOverview({
                       <div
                         key={n.id}
                         className={`rounded-xl border p-3 space-y-2 ${n.is_read
-                            ? "border-white/10 bg-[#142214]/50 text-[#c4cfc3]"
-                            : "border-[#C84B22]/40 bg-[#C84B22]/10 text-[#f2efe9]"
+                          ? "border-white/10 bg-[#142214]/50 text-[#c4cfc3]"
+                          : "border-[#C84B22]/40 bg-[#C84B22]/10 text-[#f2efe9]"
                           }`}
                       >
                         <div className="flex justify-between gap-3">
@@ -820,7 +842,7 @@ export default function DashboardOverview({
               </div>
             </div>
           ) : activeNav === "settings" ? (
-            <SettingsView />
+            null
           ) : activeNav.startsWith("admin") && currentUser?.role === "admin" ? (
             <AdminView
               currentUserId={currentUser.id}
@@ -860,13 +882,6 @@ export default function DashboardOverview({
                     actions, and roster insights.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#4B724D]/50 bg-[#142214]/80 px-3.5 py-2 text-xs font-medium text-[#f2efe9] hover:border-[#D49B2A]/60 transition"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#D49B2A]" />
-                  Customize Layout
-                </button>
               </div>
 
               {/* 4 Quick Action Buttons */}
@@ -959,8 +974,8 @@ export default function DashboardOverview({
                             <div
                               key={sim.id}
                               className={`rounded-xl border ${isCurrent
-                                  ? "border-[#D49B2A]/60"
-                                  : "border-[#4B724D]/30"
+                                ? "border-[#D49B2A]/60"
+                                : "border-[#4B724D]/30"
                                 } bg-[#142214]/70 p-4 flex flex-wrap items-center justify-between gap-4`}
                             >
                               <div className="space-y-1">
@@ -1189,34 +1204,6 @@ export default function DashboardOverview({
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                  </div>
-
-                  {/* Predictions Leaderboard */}
-                  <div className="torch-glass rounded-2xl p-5 space-y-3.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Trophy className="h-4 w-4 text-[#D49B2A]" />
-                        <h2 className="text-sm font-bold text-[#f2efe9]">
-                          Predictions Leaderboard
-                        </h2>
-                      </div>
-                      <span className="text-[10px] text-[#a7b5a6]">
-                        Global Rankings
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-[#a7b5a6]">
-                      No leaderboard entries yet.
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveNav("predictions")}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#C84B22] hover:text-[#D49B2A] transition"
-                    >
-                      View Full Leaderboard
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
                   </div>
                 </div>
               </div>

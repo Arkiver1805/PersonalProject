@@ -433,14 +433,20 @@ export async function PATCH(request: Request) {
             : `Your castaway "${charRow.name}" has been approved for the public library.`
         );
       }
-      logAudit(db, user.id, "MODERATE_CHARACTER", `${characterId} -> ${body.library_status}`);
+      const charRowForLog = db
+        .prepare(`SELECT name FROM characters WHERE id = ?`)
+        .get(characterId) as { name?: string } | undefined;
+      logAudit(db, user.id, "MODERATE_CHARACTER", `${charRowForLog?.name || characterId} -> ${body.library_status}`);
     }
     if (typeof body.is_featured === "number") {
       db.prepare(`UPDATE characters SET is_featured = ? WHERE id = ?`).run(
         body.is_featured,
         characterId
       );
-      logAudit(db, user.id, "FEATURE_CHARACTER", `${characterId} -> ${body.is_featured ? "featured" : "unfeatured"}`);
+      const charRowForFeat = db
+        .prepare(`SELECT name FROM characters WHERE id = ?`)
+        .get(characterId) as { name?: string } | undefined;
+      logAudit(db, user.id, "FEATURE_CHARACTER", `${charRowForFeat?.name || characterId} -> ${body.is_featured ? "featured" : "unfeatured"}`);
     }
     return NextResponse.json({ ok: true });
   }

@@ -311,6 +311,8 @@ export default function CharactersView({
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const [publishModalChar, setPublishModalChar] = useState<CharacterRecord | null>(null);
+  const [publishReason, setPublishReason] = useState("");
   const [pendingCharConfirm, setPendingCharConfirm] = useState<{
     title: string;
     message: string;
@@ -838,20 +840,19 @@ export default function CharactersView({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() =>
-                        setPendingCharConfirm({
-                          title: selected.is_public
-                            ? "Unpublish Character"
-                            : "Publish to Global Library",
-                          message: selected.is_public
-                            ? `Remove "${selected.name}" from the Public Library?`
-                            : `Submit "${selected.name}" to the Public Library for admin approval?`,
-                          confirmLabel: selected.is_public
-                            ? "Unpublish"
-                            : "Publish",
-                          onConfirm: () => handleTogglePublish(selected),
-                        })
-                      }
+                      onClick={() => {
+                        if (selected.is_public) {
+                          setPendingCharConfirm({
+                            title: "Unpublish Character",
+                            message: `Remove "${selected.name}" from the Public Library?`,
+                            confirmLabel: "Unpublish",
+                            onConfirm: () => handleTogglePublish(selected),
+                          });
+                        } else {
+                          setPublishReason("");
+                          setPublishModalChar(selected);
+                        }
+                      }}
                       title={
                         selected.is_public
                           ? "Published in Library (click to unpublish)"
@@ -1507,6 +1508,52 @@ export default function CharactersView({
         onCancel={() => setConfirmDeleteId(null)}
         onConfirm={confirmDeleteCharacter}
       />
+      {publishModalChar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="torch-glass w-full max-w-md rounded-2xl border border-[#D49B2A]/40 p-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-[#f2efe9]">
+                Publish to Global Library
+              </h3>
+              <p className="text-xs text-[#a7b5a6] mt-0.5">
+                Submit &ldquo;{publishModalChar.name}&rdquo; to the Public Library for admin approval.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase tracking-wider text-[#a7b5a6]">
+                Reason / Note for Admins (Optional)
+              </label>
+              <textarea
+                rows={3}
+                value={publishReason}
+                onChange={(e) => setPublishReason(e.target.value)}
+                placeholder="Why should this castaway be featured in the Public Library?"
+                className="torch-input w-full rounded-xl p-3 text-xs text-[#f2efe9]"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPublishModalChar(null)}
+                className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs text-[#a7b5a6] hover:text-white transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = publishModalChar;
+                  setPublishModalChar(null);
+                  handleTogglePublish(target);
+                }}
+                className="rounded-xl bg-[#4B724D] hover:bg-[#5c8a5e] px-4 py-1.5 text-xs font-semibold text-white transition"
+              >
+                Publish
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {pendingCharConfirm && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
