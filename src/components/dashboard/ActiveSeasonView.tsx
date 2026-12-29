@@ -1725,6 +1725,17 @@ export default function ActiveSeasonView({
       booted = runnerUp;
     }
 
+    const locKey = setup?.locationTheme || "island";
+    const locEvents: Record<string, string> = {
+      island: "🌊 High tides and monsoon winds sweep across the beach camp.",
+      jungle: "🌿 Dense jungle humidity tests endurance as castaways search the brush.",
+      outback: "☀️ Scorching outback heat drains physical energy at camp.",
+      desert: "🏜️ Freezing desert nights and scarce water heighten camp paranoia.",
+    };
+    if (locEvents[locKey] && Math.random() < 0.45) {
+      roundLogs.push(locEvents[locKey]);
+    }
+
     if (setup?.exileIsland && targetTribe.members.length > 2) {
       const exiled =
         targetTribe.members[
@@ -1733,7 +1744,8 @@ export default function ActiveSeasonView({
       roundLogs.push(
         `🏝️ ${exiled.name} was sent to Exile Island before Tribal Council.`
       );
-      if (setup.idolsEnabled && Math.random() < 0.3) {
+      const idolChance = locKey === "jungle" ? 0.4 : 0.3;
+      if (setup.idolsEnabled && Math.random() < idolChance) {
         setAdvantages((prev) => ({
           ...prev,
           [exiled.id]: [...(prev[exiled.id] || []), "Hidden Immunity Idol"],
@@ -2652,8 +2664,32 @@ export default function ActiveSeasonView({
     setPhase("reading");
   }
 
+  const locationThemeStyles: Record<string, { background: string; borderColor: string }> = {
+    island: {
+      background: "linear-gradient(180deg, rgba(14, 42, 47, 0.45) 0%, rgba(10, 18, 14, 0.2) 100%)",
+      borderColor: "rgba(56, 189, 248, 0.22)",
+    },
+    jungle: {
+      background: "linear-gradient(180deg, rgba(16, 48, 22, 0.45) 0%, rgba(10, 18, 14, 0.2) 100%)",
+      borderColor: "rgba(74, 222, 128, 0.22)",
+    },
+    outback: {
+      background: "linear-gradient(180deg, rgba(58, 28, 14, 0.45) 0%, rgba(18, 12, 10, 0.2) 100%)",
+      borderColor: "rgba(234, 88, 12, 0.28)",
+    },
+    desert: {
+      background: "linear-gradient(180deg, rgba(52, 40, 18, 0.45) 0%, rgba(18, 16, 10, 0.2) 100%)",
+      borderColor: "rgba(212, 155, 42, 0.28)",
+    },
+  };
+  const activeLocStyle =
+    locationThemeStyles[setup?.locationTheme || "island"] || locationThemeStyles.island;
+
   return (
-    <div className="space-y-5">
+    <div
+      className="space-y-5 rounded-3xl border p-4 sm:p-5 transition-colors"
+      style={activeLocStyle}
+    >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col items-start">
           {onBack && (

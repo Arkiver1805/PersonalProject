@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Flame, CheckCircle2, Play, Trophy, Sparkles } from "lucide-react";
+import { Flame, CheckCircle2, Play, Trophy, Sparkles, Plus, X, Shuffle } from "lucide-react";
 
 interface ChallengePrompt {
   id: string;
@@ -12,7 +12,7 @@ interface ChallengePrompt {
   rulesSummary: string;
 }
 
-const CHALLENGE_PROMPTS: ChallengePrompt[] = [
+export const CHALLENGE_PROMPTS: ChallengePrompt[] = [
   {
     id: "strategy-showdown",
     title: "Strategy-Only Showdown",
@@ -66,7 +66,15 @@ export default function ChallengesView({
   onLaunchSetup: () => void;
 }) {
   const [completedIds, setCompletedIds] = useState<string[]>([]);
+  const [customChallenges, setCustomChallenges] = useState<ChallengePrompt[]>([]);
   const [filter, setFilter] = useState<"all" | "available" | "completed">("all");
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newBadge, setNewBadge] = useState("");
+  const [newPoints, setNewPoints] = useState(25);
+  const [newRules, setNewRules] = useState("");
+  const [newDesc, setNewDesc] = useState("");
+  const [addError, setAddError] = useState("");
 
   useEffect(() => {
     try {
@@ -74,6 +82,11 @@ export default function ChallengesView({
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) setCompletedIds(parsed);
+      }
+      const rawCustom = localStorage.getItem("simvivor_custom_challenges");
+      if (rawCustom) {
+        const parsedCustom = JSON.parse(rawCustom);
+        if (Array.isArray(parsedCustom)) setCustomChallenges(parsedCustom);
       }
     } catch {
       // ignore
@@ -92,11 +105,125 @@ export default function ChallengesView({
     }
   }
 
-  const totalPoints = CHALLENGE_PROMPTS.filter((c) =>
+  const allChallenges = [...CHALLENGE_PROMPTS, ...customChallenges];
+
+  function handleRandomizeNewChallenge() {
+    const pool = [
+      {
+        title: "One World",
+        badge: "Unified",
+        points: 25,
+        rulesSummary: "18 Players · 2 Tribes · Shared Camp",
+        description:
+          "Both tribes live on the same beach from Day 1. Alliances form across tribal lines before the merge even hits.",
+      },
+      {
+        title: "No Idols, No Mercy",
+        badge: "Purist",
+        points: 30,
+        rulesSummary: "16 Players · Idols Disabled · Final 2",
+        description:
+          "Strip away all hidden advantages and twists. Only social capital and challenge wins can save you.",
+      },
+      {
+        title: "Triple Threat",
+        badge: "Tri-Force",
+        points: 30,
+        rulesSummary: "18 Players · 3 Tribes · Tribe Swaps On",
+        description:
+          "Three small tribes battle for survival with frequent swaps shaking up every majority.",
+      },
+      {
+        title: "Exile's Reckoning",
+        badge: "Survivor",
+        points: 35,
+        rulesSummary: "20 Players · Exile Island · Shot in the Dark",
+        description:
+          "Castaways sent to Exile Island return with secrets, idols, and a chip on their shoulder.",
+      },
+      {
+        title: "Jury's Execution",
+        badge: "Judge & Jury",
+        points: 35,
+        rulesSummary: "18 Players · Vote to Eliminate · Final 4",
+        description:
+          "The jury doesn't crown the winner—they vote to eliminate finalists until only one remains.",
+      },
+      {
+        title: "All-Out Chaos",
+        badge: "Wildcard",
+        points: 40,
+        rulesSummary: "24 Players · 3 Tribes · All Twists On",
+        description:
+          "Maximum cast size, idols, Shot in the Dark, Exile Island, and tribe swaps—expect total unpredictability.",
+      },
+    ];
+
+    const available = pool.filter(
+      (idea) =>
+        !allChallenges.some(
+          (c) => c.title.trim().toLowerCase() === idea.title.toLowerCase()
+        )
+    );
+    const source = available.length > 0 ? available : pool;
+    const pick = source[Math.floor(Math.random() * source.length)];
+
+    setNewTitle(pick.title);
+    setNewBadge(pick.badge);
+    setNewPoints(pick.points);
+    setNewRules(pick.rulesSummary);
+    setNewDesc(pick.description);
+    setAddError("");
+  }
+
+  function handleAddChallenge(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmedTitle = newTitle.trim();
+    if (!trimmedTitle) {
+      setAddError("Please enter a challenge title.");
+      return;
+    }
+    const isDuplicate = allChallenges.some(
+      (c) => c.title.trim().toLowerCase() === trimmedTitle.toLowerCase()
+    );
+    if (isDuplicate) {
+      setAddError("A challenge with this title already exists. Please use a unique title.");
+      return;
+    }
+
+    const created: ChallengePrompt = {
+      id: `custom-${Date.now()}`,
+      title: trimmedTitle,
+      badge: newBadge.trim() || "Custom",
+      points: Math.max(5, Number(newPoints) || 25),
+      description:
+        newDesc.trim() ||
+        "Custom season challenge prompt created by you.",
+      rulesSummary: newRules.trim() || "Custom Rules",
+    };
+
+    const next = [...customChallenges, created];
+    setCustomChallenges(next);
+    try {
+      localStorage.setItem("simvivor_custom_challenges", JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+
+    setNewTitle("");
+    setNewBadge("");
+    setNewPoints(25);
+    setNewRules("");
+    setNewDesc("");
+    setAddError("");
+    setShowAddModal(false);
+  }
+
+  const totalPoints = allChallenges.filter((c) =>
     completedIds.includes(c.id)
   ).reduce((sum, c) => sum + c.points, 0);
 
-  const filtered = CHALLENGE_PROMPTS.filter((c) => {
+  const filtered = allChallenges.filter((c) => {
     const done = completedIds.includes(c.id);
     if (filter === "completed") return done;
     if (filter === "available") return !done;
@@ -120,25 +247,39 @@ export default function ChallengesView({
           <span className="text-[#a7b5a6]">Earned:</span>
           <span className="font-bold text-[#D49B2A]">{totalPoints} pts</span>
           <span className="text-[#a7b5a6]">
-            ({completedIds.length}/{CHALLENGE_PROMPTS.length})
+            ({completedIds.length}/{allChallenges.length})
           </span>
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        {(["all", "available", "completed"] as const).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setFilter(tab)}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-medium capitalize transition ${filter === tab
-              ? "bg-[#C84B22] text-white"
-              : "border border-[#4B724D]/40 bg-[#142214]/60 text-[#a7b5a6] hover:text-[#f2efe9]"
-              }`}
-          >
-            {tab}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {(["all", "available", "completed"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilter(tab)}
+              className={`rounded-xl px-3.5 py-1.5 text-xs font-medium capitalize transition ${filter === tab
+                ? "bg-[#C84B22] text-white"
+                : "border border-[#4B724D]/40 bg-[#142214]/60 text-[#a7b5a6] hover:text-[#f2efe9]"
+                }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAddError("");
+            setShowAddModal(true);
+          }}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-1.5 text-xs font-semibold text-white transition"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          New Challenge
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -199,6 +340,136 @@ export default function ChallengesView({
           );
         })}
       </div>
+
+      {showAddModal && (
+        <div
+          onClick={() => setShowAddModal(false)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <form
+            onSubmit={handleAddChallenge}
+            onClick={(e) => e.stopPropagation()}
+            className="torch-glass w-full max-w-md rounded-2xl border border-[#4B724D]/45 p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#f2efe9]">
+                Confirm New Challenge
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="rounded-lg p-1 text-[#a7b5a6] hover:text-[#f2efe9]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {addError && (
+              <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                {addError}
+              </p>
+            )}
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                  Challenge Title *
+                </label>
+                <input
+                  type="text"
+                  value={newTitle}
+                  onChange={(e) => {
+                    setNewTitle(e.target.value);
+                    setAddError("");
+                  }}
+                  placeholder="e.g., Blood vs. Water"
+                  className="torch-input w-full rounded-lg px-3 py-2 text-xs text-[#f2efe9]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                    Badge Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newBadge}
+                    onChange={(e) => setNewBadge(e.target.value)}
+                    placeholder="e.g., Strategist"
+                    className="torch-input w-full rounded-lg px-3 py-2 text-xs text-[#f2efe9]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                    Points
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    step={5}
+                    value={newPoints}
+                    onChange={(e) => setNewPoints(Number(e.target.value))}
+                    className="torch-input w-full rounded-lg px-3 py-2 text-xs text-[#f2efe9]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                  Rules Summary
+                </label>
+                <input
+                  type="text"
+                  value={newRules}
+                  onChange={(e) => setNewRules(e.target.value)}
+                  placeholder="e.g., 18 Players · 2 Tribes · Idols Enabled"
+                  className="torch-input w-full rounded-lg px-3 py-2 text-xs text-[#f2efe9]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] uppercase tracking-wider text-[#a7b5a6] mb-1">
+                  Description
+                </label>
+                <textarea
+                  rows={3}
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder="Describe the challenge prompt..."
+                  className="torch-input w-full rounded-lg px-3 py-2 text-xs text-[#f2efe9]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#4B724D]/30">
+              <button
+                type="button"
+                onClick={handleRandomizeNewChallenge}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D49B2A]/45 bg-[#D49B2A]/15 hover:bg-[#D49B2A]/25 px-3.5 py-2 text-xs font-semibold text-[#D49B2A] transition"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                Randomize
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/70 px-4 py-2 text-xs font-semibold text-[#b7c4b6] hover:text-[#f2efe9] transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-2 text-xs font-bold text-white transition"
+                >
+                  Confirm &amp; Add
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

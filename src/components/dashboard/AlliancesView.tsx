@@ -43,40 +43,42 @@ const PIE_COLORS = [
   "#F472B6",
 ];
 
-function FlipRiskPieChart({
+function FlipRiskBar({
   members,
 }: {
   members: Array<{ name: string; weight: number }>;
 }) {
   const total = members.reduce((s, m) => s + m.weight, 0) || 1;
-  let acc = 0;
   const segments = members.map((m, i) => {
     const pct = Math.round((m.weight / total) * 100);
-    const start = acc;
-    acc += (m.weight / total) * 360;
+    const widthPct = (m.weight / total) * 100;
     const color = PIE_COLORS[i % PIE_COLORS.length];
-    return { ...m, pct, start, end: acc, color };
+    return { ...m, pct, widthPct, color };
   });
-  const gradient = segments
-    .map((s) => `${s.color} ${s.start.toFixed(1)}deg ${s.end.toFixed(1)}deg`)
-    .join(", ");
 
   return (
-    <div className="flex items-center gap-3 pt-1">
-      <div
-        className="h-14 w-14 rounded-full shrink-0 border border-white/15 relative"
-        style={{ background: `conic-gradient(${gradient})` }}
-      >
-        <div className="absolute inset-2.5 rounded-full bg-[#142214]" />
-      </div>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] min-w-0">
+    <div className="space-y-1.5 pt-1">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#a7b5a6]">
+        Flip Risk Distribution
+      </p>
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-black/40 border border-white/10">
         {segments.map((s) => (
-          <div key={s.name} className="flex items-center gap-1.5 truncate">
+          <div
+            key={s.name}
+            style={{ width: `${s.widthPct}%`, backgroundColor: s.color }}
+            title={`${s.name}: ${s.pct}%`}
+            className="h-full transition-all"
+          />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
+        {segments.map((s) => (
+          <div key={s.name} className="flex items-center gap-1.5">
             <span
               className="h-2 w-2 rounded-full shrink-0"
               style={{ backgroundColor: s.color }}
             />
-            <span className="text-[#c4cfc3] truncate">{s.name.split(" ")[0]}</span>
+            <span className="text-[#c4cfc3]">{s.name.split(" ")[0]}</span>
             <span className="font-mono font-bold text-[#f2efe9]">{s.pct}%</span>
           </div>
         ))}
@@ -85,17 +87,28 @@ function FlipRiskPieChart({
   );
 }
 
-function analyzeAlliance(members: CharacterRecord[]) {
+function analyzeAlliance(members: CharacterRecord[], stage = "Pre-Merge") {
   if (members.length < 2) {
     return {
       stability: 0,
       longevity: "Select 2+ members",
       likelyFlipper: "—",
+      flipReason: "",
+      threatLevel: "Low" as "Low" | "Medium" | "High",
+      votingPower: "0 / 9 votes — Minority",
+      strongestPair: "—",
+      weakestPair: "—",
+      synergyTag: "Select 2+ members",
     };
   }
 
   let relSum = 0;
   let pairCount = 0;
+  let strongestPair = "—";
+  let weakestPair = "—";
+  let bestPairScore = -Infinity;
+  let worstPairScore = Infinity;
+
   for (let i = 0; i < members.length; i++) {
     let rels: Record<string, string> = {};
     try {
@@ -106,8 +119,20 @@ function analyzeAlliance(members: CharacterRecord[]) {
     for (let j = 0; j < members.length; j++) {
       if (i === j) continue;
       const status = rels[members[j].id] ?? "neutral";
-      relSum += REL_SCORE[status] ?? 0;
+      const score = REL_SCORE[status] ?? 0;
+      relSum += score;
       pairCount++;
+      if (i < j) {
+        const pairLabel = `${members[i].name.split(" ")[0]} ↔ ${members[j].name.split(" ")[0]}`;
+        if (score > bestPairScore) {
+          bestPairScore = score;
+          strongestPair = pairLabel;
+        }
+        if (score < worstPairScore) {
+          worstPairScore = score;
+          weakestPair = pairLabel;
+        }
+      }
     }
   }
 
@@ -133,9 +158,50 @@ function analyzeAlliance(members: CharacterRecord[]) {
   const sortedFlip = [...members].sort(
     (a, b) => b.strategy - b.social - (a.strategy - a.social)
   );
-  const likelyFlipper = sortedFlip[0]?.name ?? "—";
+  const flipper = sortedFlip[0];
+  const likelyFlipper = flipper?.name ?? "—";
+  const flipReason = !flipper
+    ? ""
+    : flipper.strategy >= 7
+      ? "High strategic threat"
+      : flipper.social <= 4
+        ? "Low loyalty"
+        : "Low chemistry with Founder";
 
-  return { stability, longevity, likelyFlipper };
+  const avgTotalStats =
+    members.reduce((acc, m) => acc + m.physical + m.social + m.strategy, 0) /
+    members.length;
+  const threatLevel: "Low" | "Medium" | "High" =
+    avgTotalStats >= 20 ? "High" : avgTotalStats >= 15 ? "Medium" : "Low";
+
+  const refSize = stage === "Merge" ? 12 : stage === "Final" ? 5 : 9;
+  const votingPower = `${members.length} / ${refSize} votes — ${
+    members.length > refSize / 2 ? "Majority" : "Minority"
+  }`;
+
+  const masterminds = members.filter((m) => m.strategy >= 7).length;
+  const beasts = members.filter((m) => m.physical >= 7).length;
+  const socials = members.filter((m) => m.social >= 7).length;
+  const synergyTag =
+    masterminds >= 2
+      ? "Volatile: Multiple Masterminds"
+      : beasts >= 2
+        ? "Challenge-Dominant Bloc"
+        : socials >= 2
+          ? "Social Butterfly Pact"
+          : "Balanced Bloc";
+
+  return {
+    stability,
+    longevity,
+    likelyFlipper,
+    flipReason,
+    threatLevel,
+    votingPower,
+    strongestPair,
+    weakestPair,
+    synergyTag,
+  };
 }
 
 export default function AlliancesView({ simScope }: { simScope?: string }) {
@@ -154,6 +220,9 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [alliances, setAlliances] = useState<FormedAlliance[]>([]);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [longevityDrawerAlliance, setLongevityDrawerAlliance] =
+    useState<FormedAlliance | null>(null);
   const [pendingDeleteAlliance, setPendingDeleteAlliance] = useState<{
     id: string;
     name: string;
@@ -400,6 +469,42 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                   </div>
                   <div className="space-y-1 text-[11px]">
                     <div className="flex justify-between">
+                      <span className="text-[#a7b5a6]">Voting Power:</span>
+                      <span className="text-[#f2efe9] font-medium">
+                        {analyzeAlliance(selectedMembers, stage).votingPower}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-[#a7b5a6]">Threat Level:</span>
+                      {(() => {
+                        const tl = analyzeAlliance(selectedMembers, stage).threatLevel;
+                        return (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              tl === "High"
+                                ? "bg-[#C84B22]/25 text-[#f28b66] border border-[#C84B22]/50"
+                                : tl === "Medium"
+                                  ? "bg-[#D49B2A]/20 text-[#D49B2A] border border-[#D49B2A]/40"
+                                  : "bg-[#4B724D]/25 text-[#8fb891] border border-[#4B724D]/40"
+                            }`}
+                          >
+                            {tl}
+                          </span>
+                        );
+                      })()}
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#a7b5a6]">Likely Flip:</span>
+                      <span className="text-[#C84B22] font-medium">
+                        {insights.likelyFlipper}
+                        {insights.flipReason ? (
+                          <span className="text-[10px] text-[#a7b5a6] ml-1">
+                            ({insights.flipReason})
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
                       <span className="text-[#a7b5a6]">Physical Beast:</span>
                       <span className="text-[#f2efe9] font-medium">
                         {topPhy.name} ({topPhy.physical}/10)
@@ -446,137 +551,65 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
             No alliances formed yet. Select 2+ castaways below and click &ldquo;Form Alliance&rdquo; to simulate one.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {alliances.map((a) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+            {alliances.map((a) => {
+              const isExpanded = Boolean(expandedIds[a.id]);
+              return (
               <div
                 key={a.id}
-                className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/70 p-5 flex items-start justify-between gap-3"
+                onClick={() =>
+                  setExpandedIds((prev) => ({ ...prev, [a.id]: !prev[a.id] }))
+                }
+                className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/70 p-4 flex items-start justify-between gap-3 cursor-pointer hover:border-[#D49B2A]/45 transition"
               >
-                <div className="space-y-3 text-xs flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4B724D]/25 pb-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-base font-bold text-[#f2efe9]">{a.name}</p>
-                      <span className="rounded-full border border-[#4B724D]/50 bg-[#223A21] px-2.5 py-0.5 text-[10px] font-semibold text-[#8fb891]">
+                <div className="space-y-2.5 text-xs flex-1 min-w-0">
+                  {/* Collapsed Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <p className="text-sm font-bold text-[#f2efe9] truncate">{a.name}</p>
+                      <span className="rounded-full border border-[#4B724D]/50 bg-[#223A21] px-2 py-0.5 text-[10px] font-semibold text-[#8fb891]">
                         {a.stage}
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#a7b5a6]">
-                      Founder: <strong className="text-[#f2efe9]">{a.founderName}</strong>
+                    <span className="text-[10px] text-[#a7b5a6]">
+                      {isExpanded ? "▲ Less" : "▼ Details"}
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {a.memberNames.map((name) => (
-                      <span
-                        key={name}
-                        className="rounded-lg border border-white/10 bg-black/30 px-2 py-0.5 text-[11px] text-[#f2efe9]"
-                      >
-                        {name}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <div className="rounded-lg border border-white/10 bg-black/25 p-2">
-                      <p className="text-[9px] uppercase text-[#a7b5a6]">Stability</p>
-                      <p className="font-semibold text-[#D49B2A]">
-                        {a.stability}% · {a.longevity}
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-white/10 bg-black/25 p-2">
-                      <p className="text-[9px] uppercase text-[#a7b5a6]">Likely Flip</p>
-                      <p className="font-semibold text-[#C84B22] truncate">
-                        {a.likelyFlipper}
-                      </p>
-                    </div>
-                  </div>
-                  <FlipRiskPieChart
-                    members={a.memberNames.map((name) => {
-                      const char = characters.find((c) => c.name === name);
-                      const weight = char
-                        ? Math.max(1, char.strategy - char.social + 10)
-                        : name === a.likelyFlipper
-                          ? 14
-                          : 8;
-                      return { name, weight };
-                    })}
-                  />
-                  <div className="flex flex-wrap items-center gap-2 pt-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const events: string[] = [];
-                        let intact = true;
-                        let round = 0;
-                        const flipChanceBase = Math.max(
-                          0.08,
-                          (100 - a.stability) / 100
+
+                  {/* Collapsed: Avatars + Thin Stability Bar + Use in Season */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center -space-x-1.5">
+                      {a.memberNames.map((name) => {
+                        const char = characters.find((c) => c.name === name);
+                        const isFlipper = name === a.likelyFlipper;
+                        return char?.image_url ? (
+                          <img
+                            key={name}
+                            src={char.image_url}
+                            alt={name}
+                            title={`${name}${isFlipper ? " (Likely Flip)" : " (Loyal)"}`}
+                            className={`h-7 w-7 rounded-full object-cover border-2 bg-[#0d170e] ${
+                              isFlipper ? "border-[#C84B22]" : "border-[#6f9c72]"
+                            }`}
+                          />
+                        ) : (
+                          <span
+                            key={name}
+                            title={`${name}${isFlipper ? " (Likely Flip)" : " (Loyal)"}`}
+                            className={`h-7 w-7 rounded-full border-2 bg-[#0d170e] flex items-center justify-center text-[9px] font-bold text-[#f2efe9] ${
+                              isFlipper ? "border-[#C84B22]" : "border-[#6f9c72]"
+                            }`}
+                          >
+                            {name.slice(0, 2).toUpperCase()}
+                          </span>
                         );
-                        while (intact && round < 12) {
-                          round++;
-                          const roll = Math.random();
-                          if (roll < flipChanceBase * (0.6 + round * 0.12)) {
-                            intact = false;
-                            events.push(
-                              `Tribal ${round}: ${a.likelyFlipper} flips — "${a.name}" crumbles!`
-                            );
-                          } else {
-                            const memChars = a.memberNames
-                              .map((n) => characters.find((c) => c.name === n))
-                              .filter(Boolean);
-                            let relNote = "";
-                            if (memChars.length >= 2) {
-                              const c1 = memChars[round % memChars.length]!;
-                              const c2 = memChars[(round + 1) % memChars.length]!;
-                              let relObj: Record<string, string> = {};
-                              if (typeof c1.relationships === "string") {
-                                try {
-                                  relObj = JSON.parse(c1.relationships) || {};
-                                } catch {
-                                  relObj = {};
-                                }
-                              } else if (c1.relationships && typeof c1.relationships === "object") {
-                                relObj = c1.relationships as Record<string, string>;
-                              }
-                              const rawRel = relObj[c2.id];
-                              if (rawRel && rawRel.toLowerCase() !== "neutral") {
-                                const fmt = rawRel
-                                  .replace(/-/g, " ")
-                                  .replace(/\b\w/g, (ch) => ch.toUpperCase());
-                                relNote = ` (${c1.name.split(" ")[0]} & ${c2.name.split(" ")[0]}: ${fmt})`;
-                              }
-                            }
-                            events.push(
-                              `Tribal ${round}: "${a.name}" holds together${relNote} and votes as a bloc.`
-                            );
-                          }
-                        }
-                        if (intact) {
-                          events.push(
-                            `Endgame: "${a.name}" survived all 12 Tribals intact!`
-                          );
-                        }
-                        setAlliances((prev) => {
-                          const next = prev.map((item) =>
-                            item.id === a.id
-                              ? {
-                                  ...item,
-                                  simResult: { roundsLasted: round, events },
-                                }
-                              : item
-                          );
-                          localStorage.setItem(
-                            "simvivor_alliances",
-                            JSON.stringify(next)
-                          );
-                          return next;
-                        });
-                      }}
-                      className="rounded-lg border border-[#D49B2A]/50 bg-[#D49B2A]/15 hover:bg-[#D49B2A]/25 px-2.5 py-1 text-[11px] font-semibold text-[#f2ca68] transition"
-                    >
-                      Simulate Longevity
-                    </button>
+                      })}
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setAlliances((prev) => {
                           const next = prev.map((item) =>
                             item.id === a.id
@@ -595,7 +628,7 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                           return next;
                         });
                       }}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition shrink-0 ${
                         (a.includeInSeason ?? true)
                           ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                           : "border-white/15 bg-white/5 text-[#a7b5a6]"
@@ -606,36 +639,344 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                         : "Use in Season: OFF"}
                     </button>
                   </div>
-                  {a.simResult && (
-                    <div className="mt-2 rounded-lg border border-[#4B724D]/35 bg-[#0d170e]/70 p-2.5 space-y-1">
-                      <p className="text-[11px] font-bold text-[#f2efe9]">
-                        Lasted {a.simResult.roundsLasted} Tribal
-                        {a.simResult.roundsLasted === 1 ? "" : "s"}
-                      </p>
-                      <ul className="space-y-0.5 text-[10px] text-[#c4cfc3] max-h-28 overflow-y-auto">
-                        {a.simResult.events.map((ev, idx) => (
-                          <li key={idx}>{ev}</li>
-                        ))}
-                      </ul>
+
+                  {/* Thin Stability Progress Bar */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-[#a7b5a6]">Stability</span>
+                      <span className="font-semibold text-[#D49B2A]">{a.stability}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/40">
+                      <div
+                        className="h-full rounded-full bg-[#D49B2A] transition-all"
+                        style={{ width: `${a.stability}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="space-y-3 pt-2.5 border-t border-[#4B724D]/25"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#a7b5a6]">
+                        <span>
+                          Founder: <strong className="text-[#f2efe9]">{a.founderName}</strong>
+                        </span>
+                        {(() => {
+                          const memChars = a.memberNames
+                            .map((n) => characters.find((c) => c.name === n))
+                            .filter((c): c is CharacterRecord => Boolean(c));
+                          const tag = analyzeAlliance(memChars, a.stage).synergyTag;
+                          return (
+                            <span className="rounded-full border border-[#D49B2A]/35 bg-[#D49B2A]/10 px-2 py-0.5 text-[10px] font-medium text-[#D49B2A]">
+                              {tag}
+                            </span>
+                          );
+                        })()}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {a.memberNames.map((name) => {
+                          const activeCount = alliances.filter(
+                            (al) =>
+                              (al.includeInSeason ?? true) &&
+                              al.memberNames.includes(name)
+                          ).length;
+                          const isDoubleAgent =
+                            (a.includeInSeason ?? true) && activeCount > 1;
+                          return (
+                            <span
+                              key={name}
+                              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-black/30 px-2 py-0.5 text-[11px] text-[#f2efe9]"
+                            >
+                              {name}
+                              {isDoubleAgent && (
+                                <span className="rounded bg-[#C84B22]/25 border border-[#C84B22]/50 px-1 py-0 text-[9px] font-bold text-[#f28b66]">
+                                  Double Agent
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      {(() => {
+                        const memChars = a.memberNames
+                          .map((n) => characters.find((c) => c.name === n))
+                          .filter((c): c is CharacterRecord => Boolean(c));
+                        const cardMetrics = analyzeAlliance(memChars, a.stage);
+                        return (
+                          <div className="grid grid-cols-2 gap-2 text-[11px]">
+                            <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                              <p className="text-[9px] uppercase text-[#a7b5a6]">Stability</p>
+                              <p className="font-semibold text-[#D49B2A]">
+                                {a.stability}% · {a.longevity}
+                              </p>
+                            </div>
+                            <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                              <p className="text-[9px] uppercase text-[#a7b5a6]">Likely Flip</p>
+                              <p className="font-semibold text-[#C84B22] truncate">
+                                {a.likelyFlipper}
+                              </p>
+                              {cardMetrics.flipReason && (
+                                <p className="text-[9px] text-[#a7b5a6] truncate">
+                                  {cardMetrics.flipReason}
+                                </p>
+                              )}
+                            </div>
+                            <div className="rounded-lg border border-white/10 bg-black/25 p-2">
+                              <p className="text-[9px] uppercase text-[#a7b5a6]">Voting Power</p>
+                              <p className="font-semibold text-[#f2efe9]">
+                                {cardMetrics.votingPower}
+                              </p>
+                            </div>
+                            <div className="rounded-lg border border-white/10 bg-black/25 p-2 flex items-center justify-between">
+                              <div>
+                                <p className="text-[9px] uppercase text-[#a7b5a6]">Threat Level</p>
+                                <span
+                                  className={`inline-block mt-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    cardMetrics.threatLevel === "High"
+                                      ? "bg-[#C84B22]/25 text-[#f28b66] border border-[#C84B22]/50"
+                                      : cardMetrics.threatLevel === "Medium"
+                                        ? "bg-[#D49B2A]/20 text-[#D49B2A] border border-[#D49B2A]/40"
+                                        : "bg-[#4B724D]/25 text-[#8fb891] border border-[#4B724D]/40"
+                                  }`}
+                                >
+                                  {cardMetrics.threatLevel}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="col-span-2 rounded-lg border border-white/10 bg-black/25 p-2 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span>
+                                  <span className="text-[9px] uppercase text-[#a7b5a6] mr-1">Strongest:</span>
+                                  <strong className="text-emerald-300">{cardMetrics.strongestPair}</strong>
+                                </span>
+                                <span>
+                                  <span className="text-[9px] uppercase text-[#a7b5a6] mr-1">Weakest:</span>
+                                  <strong className="text-[#C84B22]">{cardMetrics.weakestPair}</strong>
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  window.dispatchEvent(
+                                    new CustomEvent("simvivor:navigate", {
+                                      detail: "relationships",
+                                    })
+                                  );
+                                }}
+                                className="text-[10px] font-semibold text-[#D49B2A] hover:underline"
+                              >
+                                View in Relationships →
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                      <FlipRiskBar
+                        members={a.memberNames.map((name) => {
+                          const char = characters.find((c) => c.name === name);
+                          const weight = char
+                            ? Math.max(1, char.strategy - char.social + 10)
+                            : name === a.likelyFlipper
+                              ? 14
+                              : 8;
+                          return { name, weight };
+                        })}
+                      />
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setLongevityDrawerAlliance(a)}
+                          className="rounded-lg border border-[#D49B2A]/50 bg-[#D49B2A]/15 hover:bg-[#D49B2A]/25 px-3 py-1.5 text-[11px] font-semibold text-[#f2ca68] transition"
+                        >
+                          Simulate Longevity
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    setPendingDeleteAlliance({ id: a.id, name: a.name })
-                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPendingDeleteAlliance({ id: a.id, name: a.name });
+                  }}
                   title="Disband Alliance"
-                  className="rounded-lg p-1.5 text-[#a7b5a6] hover:text-[#C84B22] transition"
+                  className="rounded-lg p-1.5 text-[#a7b5a6] hover:text-[#C84B22] transition shrink-0"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
       </div>
+
+      {/* Simulate Longevity Slide-Over Drawer */}
+      {longevityDrawerAlliance && (() => {
+        const al = longevityDrawerAlliance;
+        const base = al.stability;
+        const stages = [
+          { label: "TC 1", pct: Math.min(99, Math.round(base + (100 - base) * 0.45)) },
+          { label: "Swap", pct: Math.max(15, Math.round(base * 0.88)) },
+          { label: "Merge", pct: Math.max(10, Math.round(base * 0.72)) },
+          { label: "Final 7", pct: Math.max(8, Math.round(base * 0.54)) },
+          { label: "Final 3", pct: Math.max(5, Math.round(base * 0.36)) },
+        ];
+        const breakingStage =
+          stages.find((s) => s.pct < 50)?.label ?? "Final 3 (Endgame)";
+        const w = 360;
+        const h = 150;
+        const padX = 28;
+        const padY = 20;
+        const pts = stages.map((s, idx) => {
+          const x = padX + (idx / (stages.length - 1)) * (w - padX * 2);
+          const y = h - padY - (s.pct / 100) * (h - padY * 2);
+          return { ...s, x, y };
+        });
+        const polyline = pts.map((p) => `${p.x},${p.y}`).join(" ");
+        const areaPath = `M ${pts[0].x},${h - padY} L ${pts.map((p) => `${p.x},${p.y}`).join(" L ")} L ${pts[pts.length - 1].x},${h - padY} Z`;
+
+        return (
+          <div
+            onClick={() => setLongevityDrawerAlliance(null)}
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg max-h-[90vh] rounded-2xl bg-[#0d170e] border border-[#4B724D]/45 p-6 flex flex-col justify-between overflow-y-auto shadow-2xl"
+            >
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-3 border-b border-[#4B724D]/30 pb-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-lg font-bold text-[#f2efe9]">
+                        {al.name}
+                      </h2>
+                      <span className="rounded-full border border-[#4B724D]/50 bg-[#223A21] px-2.5 py-0.5 text-[10px] font-semibold text-[#8fb891]">
+                        {al.stage}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#a7b5a6] mt-0.5">
+                      Longevity Simulation · {al.stability}% Stability
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLongevityDrawerAlliance(null)}
+                    className="rounded-lg border border-[#4B724D]/40 bg-[#142214] px-2.5 py-1 text-xs text-[#a7b5a6] hover:text-[#f2efe9]"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                {/* Survival Probability Line Chart */}
+                <div className="rounded-xl border border-[#4B724D]/35 bg-[#142214]/70 p-4 space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#f2efe9]">
+                    Survival Probability (0%–100%)
+                  </p>
+                  <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40 overflow-visible">
+                    {[0, 50, 100].map((v) => {
+                      const y = h - padY - (v / 100) * (h - padY * 2);
+                      return (
+                        <g key={v}>
+                          <line
+                            x1={padX}
+                            y1={y}
+                            x2={w - padX}
+                            y2={y}
+                            stroke="rgba(75,114,77,0.25)"
+                            strokeDasharray="3 3"
+                          />
+                          <text
+                            x={4}
+                            y={y + 3}
+                            fill="#a7b5a6"
+                            fontSize="9"
+                          >
+                            {v}%
+                          </text>
+                        </g>
+                      );
+                    })}
+                    <path d={areaPath} fill="rgba(200, 75, 34, 0.18)" />
+                    <polyline
+                      fill="none"
+                      stroke="#C84B22"
+                      strokeWidth="2.5"
+                      points={polyline}
+                    />
+                    {pts.map((p) => (
+                      <g key={p.label}>
+                        <circle
+                          cx={p.x}
+                          cy={p.y}
+                          r="4"
+                          fill="#D49B2A"
+                          stroke="#0d170e"
+                          strokeWidth="1.5"
+                        />
+                        <text
+                          x={p.x}
+                          y={p.y - 8}
+                          textAnchor="middle"
+                          fill="#f2efe9"
+                          fontSize="9"
+                          fontWeight="bold"
+                        >
+                          {p.pct}%
+                        </text>
+                        <text
+                          x={p.x}
+                          y={h - 4}
+                          textAnchor="middle"
+                          fill="#a7b5a6"
+                          fontSize="9"
+                        >
+                          {p.label}
+                        </text>
+                      </g>
+                    ))}
+                  </svg>
+                </div>
+
+                {/* Scenario Summary */}
+                <div className="rounded-xl border border-[#4B724D]/35 bg-[#142214]/70 p-4 space-y-2.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#D49B2A]">
+                    Scenario Summary
+                  </p>
+                  <ul className="space-y-2 text-xs text-[#d4dfd3] list-disc pl-4">
+                    <li>
+                      <strong className="text-[#f2efe9]">Likely Breaking Point:</strong>{" "}
+                      {breakingStage} — survival odds dip below 50% as cross-tribe dynamics intensify.
+                    </li>
+                    <li>
+                      <strong className="text-[#f2efe9]">First to Flip:</strong>{" "}
+                      <span className="text-[#C84B22] font-semibold">{al.likelyFlipper}</span>{" "}
+                      is the most likely to defect first if targeted or offered a better deal.
+                    </li>
+                    <li>
+                      <strong className="text-[#f2efe9]">Overall Outlook:</strong>{" "}
+                      {al.longevity}.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLongevityDrawerAlliance(null)}
+                className="w-full rounded-xl bg-[#C84B22] hover:bg-[#d9562b] py-2.5 text-xs font-bold uppercase tracking-wider text-white transition mt-4"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
         {/* Right: Select Alliance Members */}
         <div className="xl:col-span-8 torch-glass rounded-2xl p-5 space-y-4">

@@ -4,10 +4,10 @@ import React, { useState, useEffect } from "react";
 import { ConfirmModal } from "./ui/ConfirmModal";
 import SimulationsView, { type SimulationSetup } from "./dashboard/SimulationsView";
 import SeasonHistoryView from "./dashboard/SeasonHistoryView";
-import ChallengesView from "./dashboard/ChallengesView";
+import ChallengesView, { CHALLENGE_PROMPTS } from "./dashboard/ChallengesView";
 import StatsAnalyticsView from "./dashboard/StatsAnalyticsView";
 import TribalLogView from "./dashboard/TribalLogView";
-import CharactersView from "./dashboard/CharactersView";
+import CharactersView, { type CharacterRecord } from "./dashboard/CharactersView";
 import RelationshipsView from "./dashboard/RelationshipsView";
 import AlliancesView from "./dashboard/AlliancesView";
 import LibraryView from "./dashboard/LibraryView";
@@ -176,10 +176,23 @@ export default function DashboardOverview({
   >([]);
   const [topSearch, setTopSearch] = useState("");
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [rosterChars, setRosterChars] = useState<CharacterRecord[]>([]);
   const [adminCounts, setAdminCounts] = useState({
     pendingLibrary: 0,
     openReports: 0,
   });
+
+  useEffect(() => {
+    if (activeNav !== "overview") return;
+    fetch("/api/characters")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.characters)) {
+          setRosterChars(data.characters);
+        }
+      })
+      .catch(() => {});
+  }, [activeNav]);
 
   useEffect(() => {
     if (currentUser?.role !== "admin") return;
@@ -935,7 +948,30 @@ export default function DashboardOverview({
                   <span className="font-semibold text-[#D49B2A]">
                     Roster Insight:
                   </span>{" "}
-                  Create castaways to unlock roster insights.
+                  {rosterChars.length === 0 ? (
+                    "Create castaways to unlock roster insights."
+                  ) : (
+                    (() => {
+                      const count = rosterChars.length;
+                      const avgPhy = (
+                        rosterChars.reduce((s, c) => s + c.physical, 0) / count
+                      ).toFixed(1);
+                      const avgSoc = (
+                        rosterChars.reduce((s, c) => s + c.social, 0) / count
+                      ).toFixed(1);
+                      const avgStr = (
+                        rosterChars.reduce((s, c) => s + c.strategy, 0) / count
+                      ).toFixed(1);
+                      const topThreat = [...rosterChars].sort(
+                        (a, b) =>
+                          b.physical +
+                          b.social +
+                          b.strategy -
+                          (a.physical + a.social + a.strategy)
+                      )[0];
+                      return `${count} castaways ready · Avg stats: ${avgPhy} PHY / ${avgSoc} SOC / ${avgStr} STR · Top overall threat: ${topThreat.name} (${topThreat.physical + topThreat.social + topThreat.strategy}/30).`;
+                    })()
+                  )}
                 </p>
               </div>
 
@@ -1173,38 +1209,49 @@ export default function DashboardOverview({
                 {/* Right Column (4 cols) */}
                 <div className="xl:col-span-4 space-y-5">
                   {/* Weekly Challenge Prompt */}
-                  <div className="torch-glass rounded-2xl p-5 space-y-3.5">
-                    <div className="flex items-center gap-2">
-                      <Target className="h-4 w-4 text-[#C84B22]" />
-                      <h2 className="text-sm font-bold text-[#f2efe9]">
-                        Weekly Challenge Prompt
-                      </h2>
-                    </div>
+                  {(() => {
+                    const weekIdx =
+                      Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000)) %
+                      CHALLENGE_PROMPTS.length;
+                    const weeklyPrompt = CHALLENGE_PROMPTS[weekIdx];
+                    return (
+                      <div className="torch-glass rounded-2xl p-5 space-y-3.5">
+                        <div className="flex items-center gap-2">
+                          <Target className="h-4 w-4 text-[#C84B22]" />
+                          <h2 className="text-sm font-bold text-[#f2efe9]">
+                            Weekly Challenge Prompt
+                          </h2>
+                        </div>
 
-                    <div>
-                      <p className="text-sm font-semibold text-[#D49B2A]">
-                        Strategy-Only Showdown
-                      </p>
-                      <p className="mt-1 text-xs text-[#b7c4b6] leading-relaxed">
-                        Run a full season where every castaway has 8+ Strategy. Can
-                        an ultra-deceptive cast navigate Tribal Council without any
-                        physical threats?
-                      </p>
-                    </div>
+                        <div>
+                          <p className="text-sm font-semibold text-[#D49B2A]">
+                            {weeklyPrompt.title}
+                          </p>
+                          <p className="mt-1 text-xs text-[#b7c4b6] leading-relaxed">
+                            {weeklyPrompt.description}
+                          </p>
+                        </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="rounded-lg border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-2.5 py-1 text-[11px] font-semibold text-[#D49B2A]">
-                        +25 Predictor Points
-                      </span>
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-2 text-xs font-semibold text-white transition"
-                      >
-                        Try Setup
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="rounded-lg border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-2.5 py-1 text-[11px] font-semibold text-[#D49B2A]">
+                            +{weeklyPrompt.points} Predictor Points
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isGuest
+                                ? setShowLoginModal(true)
+                                : setActiveNav("simulations")
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-2 text-xs font-semibold text-white transition"
+                          >
+                            Try Setup
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </>
