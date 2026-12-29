@@ -368,7 +368,7 @@ export default function DashboardOverview({
             />
             <img
               src="/images/simvivor-wordmark.png"
-              alt="Simvivor â€” Survivor Simulator"
+              alt="Simvivor — Survivor Simulator"
               className="h-12 w-auto object-contain"
             />
           </div>
@@ -564,7 +564,7 @@ export default function DashboardOverview({
                       onClick={() => setActiveNav("overview")}
                       className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#a7b5a6] hover:bg-[#223A21]/50 hover:text-[#f2efe9] transition"
                     >
-                      â† Back to Simvivor App
+                      ← Back to Simvivor App
                     </button>
                   </div>
                 </div>
@@ -907,7 +907,7 @@ export default function DashboardOverview({
                     Overview
                   </h1>
                   <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
-                    Welcome back, {displayName} Â· Track active simulations, quick
+                    Welcome back, {displayName} · Track active simulations, quick
                     actions, and roster insights.
                   </p>
                 </div>
@@ -985,7 +985,7 @@ export default function DashboardOverview({
                           b.strategy -
                           (a.physical + a.social + a.strategy)
                       )[0];
-                      return `${count} castaways ready Â· Avg stats: ${avgPhy} PHY / ${avgSoc} SOC / ${avgStr} STR Â· Top overall threat: ${topThreat.name} (${topThreat.physical + topThreat.social + topThreat.strategy}/30).`;
+                      return `${count} castaways ready · Avg stats: ${avgPhy} PHY / ${avgSoc} SOC / ${avgStr} STR · Top overall threat: ${topThreat.name} (${topThreat.physical + topThreat.social + topThreat.strategy}/30).`;
                     })()
                   )}
                 </p>
@@ -1039,7 +1039,7 @@ export default function DashboardOverview({
                                 <p className="text-xs text-[#a7b5a6]">
                                   {sim.winner?.name
                                     ? `ðŸ† Sole Survivor: ${sim.winner.name}`
-                                    : `Day ${simDay} Â· ${remCount} castaways remaining`}
+                                    : `Day ${simDay} · ${remCount} castaways remaining`}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2">
@@ -1200,12 +1200,12 @@ export default function DashboardOverview({
                                         </span>
                                       </div>
                                       <span className="text-[10px] text-[#a7b5a6] shrink-0">
-                                        {c.seasonName} Â· Day {c.day}
+                                        {c.seasonName} · Day {c.day}
                                       </span>
                                     </div>
                                     <p className="text-[10px] text-[#a7b5a6]">
-                                      {c.immunityWins} Immunity Â· {c.idolsPlayed}{" "}
-                                      Idols Â· {c.allianceCount} Alliances Â·{" "}
+                                      {c.immunityWins} Immunity · {c.idolsPlayed}{" "}
+                                      Idols · {c.allianceCount} Alliances ·{" "}
                                       {c.relCount} Relationships
                                     </p>
                                   </div>

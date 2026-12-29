@@ -38,7 +38,7 @@ export default function HowItWorksView({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="rounded-xl border border-[#4B724D]/40 bg-[#142214]/70 p-4 space-y-1.5">
             <p className="font-bold text-[#D49B2A]">
-              Physical Â· Endurance &amp; Immunity
+              Physical · Endurance &amp; Immunity
             </p>
             <p className="text-[#a7b5a6] leading-relaxed">
               Governs physical challenges and tribal endurance. High physical
@@ -47,7 +47,7 @@ export default function HowItWorksView({
           </div>
           <div className="rounded-xl border border-[#4B724D]/40 bg-[#142214]/70 p-4 space-y-1.5">
             <p className="font-bold text-[#8fb891]">
-              Social Â· Safety &amp; Jury Votes
+              Social · Safety &amp; Jury Votes
             </p>
             <p className="text-[#a7b5a6] leading-relaxed">
               Reduces threat profile and lowers target priority. Crucial for
@@ -56,7 +56,7 @@ export default function HowItWorksView({
           </div>
           <div className="rounded-xl border border-[#4B724D]/40 bg-[#142214]/70 p-4 space-y-1.5">
             <p className="font-bold text-[#C84B22]">
-              Strategy Â· Puzzles &amp; Blindsides
+              Strategy · Puzzles &amp; Blindsides
             </p>
             <p className="text-[#a7b5a6] leading-relaxed">
               Powers puzzle-solving in challenges, idol hunting, and

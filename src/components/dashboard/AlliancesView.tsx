@@ -92,20 +92,20 @@ function analyzeAlliance(members: CharacterRecord[], stage = "Pre-Merge") {
     return {
       stability: 0,
       longevity: "Select 2+ members",
-      likelyFlipper: "â€”",
+      likelyFlipper: "—",
       flipReason: "",
       threatLevel: "Low" as "Low" | "Medium" | "High",
-      votingPower: "0 / 9 votes â€” Minority",
-      strongestPair: "â€”",
-      weakestPair: "â€”",
+      votingPower: "0 / 9 votes — Minority",
+      strongestPair: "—",
+      weakestPair: "—",
       synergyTag: "Select 2+ members",
     };
   }
 
   let relSum = 0;
   let pairCount = 0;
-  let strongestPair = "â€”";
-  let weakestPair = "â€”";
+  let strongestPair = "—";
+  let weakestPair = "—";
   let bestPairScore = -Infinity;
   let worstPairScore = Infinity;
 
@@ -159,7 +159,7 @@ function analyzeAlliance(members: CharacterRecord[], stage = "Pre-Merge") {
     (a, b) => b.strategy - b.social - (a.strategy - a.social)
   );
   const flipper = sortedFlip[0];
-  const likelyFlipper = flipper?.name ?? "â€”";
+  const likelyFlipper = flipper?.name ?? "—";
   const flipReason = !flipper
     ? ""
     : flipper.strategy >= 7
@@ -175,7 +175,7 @@ function analyzeAlliance(members: CharacterRecord[], stage = "Pre-Merge") {
     avgTotalStats >= 20 ? "High" : avgTotalStats >= 15 ? "Medium" : "Low";
 
   const refSize = stage === "Merge" ? 12 : stage === "Final" ? 5 : 9;
-  const votingPower = `${members.length} / ${refSize} votes â€” ${
+  const votingPower = `${members.length} / ${refSize} votes — ${
     members.length > refSize / 2 ? "Majority" : "Minority"
   }`;
 
@@ -426,7 +426,7 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                       (a, b) =>
                         b.social - b.strategy * 0.3 - (a.social - a.strategy * 0.3)
                     )[0].name
-                  : "â€”"}
+                  : "—"}
               </span>
             </div>
             {selectedMembers.length >= 2 && (() => {
@@ -709,7 +709,7 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                             <div className="rounded-lg border border-white/10 bg-black/25 p-2">
                               <p className="text-[9px] uppercase text-[#a7b5a6]">Stability</p>
                               <p className="font-semibold text-[#D49B2A]">
-                                {a.stability}% Â· {a.longevity}
+                                {a.stability}% · {a.longevity}
                               </p>
                             </div>
                             <div className="rounded-lg border border-white/10 bg-black/25 p-2">
@@ -767,7 +767,7 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                                 }}
                                 className="text-[10px] font-semibold text-[#D49B2A] hover:underline"
                               >
-                                View in Relationships â†’
+                                View in Relationships →
                               </button>
                             </div>
                           </div>
@@ -861,7 +861,7 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                       </span>
                     </div>
                     <p className="text-xs text-[#a7b5a6] mt-0.5">
-                      Longevity Simulation Â· {al.stability}% Stability
+                      Longevity Simulation · {al.stability}% Stability
                     </p>
                   </div>
                   <button
@@ -951,7 +951,7 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                   <ul className="space-y-2 text-xs text-[#d4dfd3] list-disc pl-4">
                     <li>
                       <strong className="text-[#f2efe9]">Likely Breaking Point:</strong>{" "}
-                      {breakingStage} â€” survival odds dip below 50% as cross-tribe dynamics intensify.
+                      {breakingStage} — survival odds dip below 50% as cross-tribe dynamics intensify.
                     </li>
                     <li>
                       <strong className="text-[#f2efe9]">First to Flip:</strong>{" "}
@@ -1055,7 +1055,7 @@ export default function AlliancesView({ simScope }: { simScope?: string }) {
                       )}
                     </div>
                     <p className="text-[10px] font-mono text-[#a7b5a6]">
-                      PHY {c.physical}/10 Â· SOC {c.social}/10 Â· STR{" "}
+                      PHY {c.physical}/10 · SOC {c.social}/10 · STR{" "}
                       {c.strategy}/10
                     </p>
                   </button>

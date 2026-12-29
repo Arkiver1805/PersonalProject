@@ -90,7 +90,7 @@ const ARCHETYPE_DESCRIPTIONS: Record<string, string> = {
   "Chaos Agent":
     "Unpredictable wildcard who flips votes and keeps every Tribal Council volatile.",
   Survivalist:
-    "Thrives in camp lifeâ€”fire-making, shelter, and enduranceâ€”making them valuable pre-merge.",
+    "Thrives in camp life—fire-making, shelter, and endurance—making them valuable pre-merge.",
 };
 
 export default function CharactersView({
@@ -929,7 +929,7 @@ export default function CharactersView({
                     selected.sexuality || null,
                   ]
                     .filter(Boolean)
-                    .join(" Â· ")}
+                    .join(" · ")}
                 </p>
               )}
 

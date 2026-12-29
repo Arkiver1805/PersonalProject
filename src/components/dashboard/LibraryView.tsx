@@ -128,7 +128,7 @@ export default function LibraryView() {
                     {c.name}
                   </p>
                   <p className="text-[11px] text-[#a7b5a6] truncate">
-                    by @{c.creator} Â· {c.copies} copies
+                    by @{c.creator} · {c.copies} copies
                   </p>
                 </div>
 

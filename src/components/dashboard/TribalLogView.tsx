@@ -156,7 +156,7 @@ export default function TribalLogView() {
                   <p className="text-xs font-bold text-[#f2efe9] truncate">
                     {entry.bootedName}{" "}
                     <span className="font-normal text-[#a7b5a6]">
-                      Â· {entry.seasonName}
+                      · {entry.seasonName}
                     </span>
                   </p>
                   <p className="text-[11px] text-[#a7b5a6] truncate">

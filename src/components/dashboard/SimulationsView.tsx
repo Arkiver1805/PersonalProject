@@ -1166,7 +1166,7 @@ export default function SimulationsView({
                 {/* Left 45% Content */}
                 <div className="relative z-10 p-6 sm:p-8 w-full lg:w-[48%] space-y-4 transition-opacity duration-300">
                   <span className="inline-block rounded-full border border-[#D49B2A]/45 bg-[#D49B2A]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#D49B2A]">
-                    {currentLoc.tags.join(" â€¢ ")}
+                    {currentLoc.tags.join(" • ")}
                   </span>
 
                   <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#f2efe9]">

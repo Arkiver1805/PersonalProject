@@ -572,7 +572,7 @@ export default function ChallengeMinigameModal({
               )}
             </div>
             <p className="mt-1 text-xs text-[#a7b5a6]">
-              Day {day} Â· {revealedLabel ?? roundChallenge} Â·{" "}
+              Day {day} · {revealedLabel ?? roundChallenge} ·{" "}
               {roundMode === "reward" ? "Reward Challenge" : "Immunity Challenge"}
             </p>
           </div>
@@ -807,7 +807,7 @@ export default function ChallengeMinigameModal({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-3.5 w-3.5 text-[#D49B2A]" />
                 <span className="font-bold text-[#f2efe9]">
-                  Torch Sequence â€” Round {currentRound}/{MAX_ROUNDS}
+                  Torch Sequence — Round {currentRound}/{MAX_ROUNDS}
                 </span>
               </div>
               <span className="text-[11px] text-[#8fb891]">
@@ -881,7 +881,7 @@ export default function ChallengeMinigameModal({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-3.5 w-3.5 text-[#D49B2A]" />
                 <span className="font-bold text-[#f2efe9]">
-                  Tug-of-War â€” Race to 100%
+                  Tug-of-War — Race to 100%
                 </span>
               </div>
               <span className="text-[11px] text-[#8fb891]">
@@ -920,7 +920,7 @@ export default function ChallengeMinigameModal({
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-[11px] text-[#a7b5a6]">
-                Tribe Avg PHY ({selectedAvgPhy.toFixed(1)}) â†’{" "}
+                Tribe Avg PHY ({selectedAvgPhy.toFixed(1)}) →{" "}
                 <span className="text-[#D49B2A] font-semibold">
                   +{tugPullAmount}%
                 </span>{" "}
@@ -954,7 +954,7 @@ export default function ChallengeMinigameModal({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-3.5 w-3.5 text-[#D49B2A]" />
                 <span className="font-bold text-[#f2efe9]">
-                  Balance Beam â€” Hold 20s
+                  Balance Beam — Hold 20s
                 </span>
               </div>
               <span className="text-xs font-bold text-[#D49B2A]">
@@ -993,19 +993,19 @@ export default function ChallengeMinigameModal({
                   Wind:{" "}
                   <span className="text-[#f2efe9] font-semibold">
                     {beamWind > 0.1
-                      ? "Blowing Right â†’"
+                      ? "Blowing Right →"
                       : beamWind < -0.1
-                        ? "â† Blowing Left"
+                        ? "← Blowing Left"
                         : "Calm"}
                   </span>
                 </span>
-                <span>Use A/D or â†/â†’ keys</span>
+                <span>Use A/D or ←/→ keys</span>
               </div>
             </div>
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-[11px] text-[#a7b5a6]">
-                Avg PHY+SOC ({((selectedAvgPhy + selectedAvgSoc) / 2).toFixed(1)}) â†’{" "}
+                Avg PHY+SOC ({((selectedAvgPhy + selectedAvgSoc) / 2).toFixed(1)}) →{" "}
                 <span className="text-[#8fb891] font-semibold">
                   Â±{beamSafeHalf}%
                 </span>{" "}
@@ -1030,7 +1030,7 @@ export default function ChallengeMinigameModal({
                     onTouchEnd={() => (beamInputRef.current = 0)}
                     className="rounded-xl border border-[#4B724D]/50 bg-[#142214] px-4 py-2 text-xs font-bold text-[#f2efe9] active:bg-[#4B724D]/40"
                   >
-                    â† Lean Left
+                    ← Lean Left
                   </button>
                   <button
                     type="button"
@@ -1041,7 +1041,7 @@ export default function ChallengeMinigameModal({
                     onTouchEnd={() => (beamInputRef.current = 0)}
                     className="rounded-xl border border-[#4B724D]/50 bg-[#142214] px-4 py-2 text-xs font-bold text-[#f2efe9] active:bg-[#4B724D]/40"
                   >
-                    Lean Right â†’
+                    Lean Right →
                   </button>
                 </div>
               )}

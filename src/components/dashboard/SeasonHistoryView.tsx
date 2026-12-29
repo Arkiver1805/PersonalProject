@@ -227,7 +227,7 @@ export default function SeasonHistoryView({
                     <p className="text-[11px] text-[#a7b5a6]">
                       {s.winnerName
                         ? `ðŸ† ${s.winnerName}`
-                        : `Day ${s.day} Â· In Progress`}
+                        : `Day ${s.day} · In Progress`}
                     </p>
                   </div>
                   <button
@@ -304,7 +304,7 @@ export default function SeasonHistoryView({
                       }}
                       className="rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-2 text-xs font-bold text-white transition"
                     >
-                      {selected.winnerName ? "View Season â†’" : "Resume Season â†’"}
+                      {selected.winnerName ? "View Season →" : "Resume Season →"}
                     </button>
                   )}
                 {selected.winnerName && (
@@ -666,7 +666,7 @@ export default function SeasonHistoryView({
                                   }
                                   className="text-[#f2efe9] font-semibold"
                                 >
-                                  {h.eliminatedName || "â€”"}
+                                  {h.eliminatedName || "—"}
                                 </div>
                                 {h.voteSummary && (
                                   <div className="text-[9px] text-[#a7b5a6] font-normal">
@@ -731,7 +731,7 @@ export default function SeasonHistoryView({
                                         key={i}
                                         className="py-1.5 px-2.5 text-center text-[#c4cfc3] whitespace-nowrap"
                                       >
-                                        {target || "â€”"}
+                                        {target || "—"}
                                       </td>
                                     );
                                   }

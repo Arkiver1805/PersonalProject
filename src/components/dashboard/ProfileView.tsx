@@ -255,7 +255,7 @@ export default function ProfileView({ username }: { username: string }) {
           <div>
             <h2 className="text-xl font-bold text-[#f2efe9]">{customDisplayName}</h2>
             <p className="text-xs text-[#a7b5a6] mt-0.5">
-              @{customUsername.toLowerCase()} Â· {tagline}
+              @{customUsername.toLowerCase()} · {tagline}
             </p>
           </div>
         </div>
@@ -279,7 +279,7 @@ export default function ProfileView({ username }: { username: string }) {
           <button
             type="button"
             onClick={() => {
-              const summary = `ðŸ”¥ ${displayName} (@${username}) â€” ${archetype} | ${seasonsCount} Seasons Simulated | ${characters.length} Custom Characters | ${allianceCount} Alliances Formed`;
+              const summary = `ðŸ”¥ ${displayName} (@${username}) — ${archetype} | ${seasonsCount} Seasons Simulated | ${characters.length} Custom Characters | ${allianceCount} Alliances Formed`;
               navigator.clipboard?.writeText(summary).catch(() => {});
               setCopiedCard(true);
               setTimeout(() => setCopiedCard(false), 2000);
@@ -452,7 +452,7 @@ export default function ProfileView({ username }: { username: string }) {
                     </div>
                   </div>
                   <span className="font-mono text-[11px] text-[#D49B2A] shrink-0 ml-2">
-                    PHY {c.physical} Â· SOC {c.social} Â· STR {c.strategy}
+                    PHY {c.physical} · SOC {c.social} · STR {c.strategy}
                   </span>
                 </div>
               ))}
@@ -537,7 +537,7 @@ export default function ProfileView({ username }: { username: string }) {
               onClick={() => setShowAllAchievements((v) => !v)}
               className="text-xs font-medium text-[#D49B2A] hover:text-[#f2efe9] transition"
             >
-              {showAllAchievements ? "Show less" : "See more achievements â†’"}
+              {showAllAchievements ? "Show less" : "See more achievements →"}
             </button>
           )}
         </div>

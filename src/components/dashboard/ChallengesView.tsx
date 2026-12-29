@@ -20,7 +20,7 @@ export const CHALLENGE_PROMPTS: ChallengePrompt[] = [
     points: 25,
     description:
       "Run a full season where every castaway has 8+ Strategy. Can an ultra-deceptive cast navigate Tribal Council without any physical threats?",
-    rulesSummary: "18 Players Â· Balanced Challenges Â· Idols Enabled",
+    rulesSummary: "18 Players · Balanced Challenges · Idols Enabled",
   },
   {
     id: "physical-gauntlet",
@@ -29,7 +29,7 @@ export const CHALLENGE_PROMPTS: ChallengePrompt[] = [
     points: 25,
     description:
       "Stack the cast with high-Physical competitors (7+ PHY) and see who survives when immunity streaks collide.",
-    rulesSummary: "16 Players Â· Physical Challenges Â· Merge at 10",
+    rulesSummary: "16 Players · Physical Challenges · Merge at 10",
   },
   {
     id: "social-butterflies",
@@ -37,8 +37,8 @@ export const CHALLENGE_PROMPTS: ChallengePrompt[] = [
     badge: "Social Architect",
     points: 20,
     description:
-      "A season driven by bonds, pre-existing relationships, and jury managementâ€”no hidden immunity idols allowed.",
-    rulesSummary: "18 Players Â· Social Challenges Â· Idols Disabled",
+      "A season driven by bonds, pre-existing relationships, and jury management—no hidden immunity idols allowed.",
+    rulesSummary: "18 Players · Social Challenges · Idols Disabled",
   },
   {
     id: "chaos-island",
@@ -47,7 +47,7 @@ export const CHALLENGE_PROMPTS: ChallengePrompt[] = [
     points: 30,
     description:
       "3 tribes, early merge, idols active, and unpredictable alliances. Expect blindsides at every Tribal Council.",
-    rulesSummary: "18 Players Â· 3 Tribes Â· Merge at 12",
+    rulesSummary: "18 Players · 3 Tribes · Merge at 12",
   },
   {
     id: "underdog-story",
@@ -56,7 +56,7 @@ export const CHALLENGE_PROMPTS: ChallengePrompt[] = [
     points: 35,
     description:
       "Start with a small 12-player cast and crown a winner who enters the merge in the minority.",
-    rulesSummary: "12 Players Â· 2 Tribes Â· Merge at 7",
+    rulesSummary: "12 Players · 2 Tribes · Merge at 7",
   },
 ];
 
@@ -113,7 +113,7 @@ export default function ChallengesView({
         title: "One World",
         badge: "Unified",
         points: 25,
-        rulesSummary: "18 Players Â· 2 Tribes Â· Shared Camp",
+        rulesSummary: "18 Players · 2 Tribes · Shared Camp",
         description:
           "Both tribes live on the same beach from Day 1. Alliances form across tribal lines before the merge even hits.",
       },
@@ -121,7 +121,7 @@ export default function ChallengesView({
         title: "No Idols, No Mercy",
         badge: "Purist",
         points: 30,
-        rulesSummary: "16 Players Â· Idols Disabled Â· Final 2",
+        rulesSummary: "16 Players · Idols Disabled · Final 2",
         description:
           "Strip away all hidden advantages and twists. Only social capital and challenge wins can save you.",
       },
@@ -129,7 +129,7 @@ export default function ChallengesView({
         title: "Triple Threat",
         badge: "Tri-Force",
         points: 30,
-        rulesSummary: "18 Players Â· 3 Tribes Â· Tribe Swaps On",
+        rulesSummary: "18 Players · 3 Tribes · Tribe Swaps On",
         description:
           "Three small tribes battle for survival with frequent swaps shaking up every majority.",
       },
@@ -137,7 +137,7 @@ export default function ChallengesView({
         title: "Exile's Reckoning",
         badge: "Survivor",
         points: 35,
-        rulesSummary: "20 Players Â· Exile Island Â· Shot in the Dark",
+        rulesSummary: "20 Players · Exile Island · Shot in the Dark",
         description:
           "Castaways sent to Exile Island return with secrets, idols, and a chip on their shoulder.",
       },
@@ -145,17 +145,17 @@ export default function ChallengesView({
         title: "Jury's Execution",
         badge: "Judge & Jury",
         points: 35,
-        rulesSummary: "18 Players Â· Vote to Eliminate Â· Final 4",
+        rulesSummary: "18 Players · Vote to Eliminate · Final 4",
         description:
-          "The jury doesn't crown the winnerâ€”they vote to eliminate finalists until only one remains.",
+          "The jury doesn't crown the winner—they vote to eliminate finalists until only one remains.",
       },
       {
         title: "All-Out Chaos",
         badge: "Wildcard",
         points: 40,
-        rulesSummary: "24 Players Â· 3 Tribes Â· All Twists On",
+        rulesSummary: "24 Players · 3 Tribes · All Twists On",
         description:
-          "Maximum cast size, idols, Shot in the Dark, Exile Island, and tribe swapsâ€”expect total unpredictability.",
+          "Maximum cast size, idols, Shot in the Dark, Exile Island, and tribe swaps—expect total unpredictability.",
       },
     ];
 
@@ -300,7 +300,7 @@ export default function ChallengesView({
                     </h2>
                   </div>
                   <span className="rounded-lg border border-[#D49B2A]/40 bg-[#1c261b]/80 px-2 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
-                    +{c.points} pts Â· {c.badge}
+                    +{c.points} pts · {c.badge}
                   </span>
                 </div>
 
@@ -423,7 +423,7 @@ export default function ChallengesView({
                   type="text"
                   value={newRules}
                   onChange={(e) => setNewRules(e.target.value)}
-                  placeholder="e.g., 18 Players Â· 2 Tribes Â· Idols Enabled"
+                  placeholder="e.g., 18 Players · 2 Tribes · Idols Enabled"
                   className="torch-input w-full rounded-lg px-3 py-2 text-xs text-[#f2efe9]"
                 />
               </div>
