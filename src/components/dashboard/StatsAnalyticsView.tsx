@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { BarChart3, Trophy, Users, Flame, Shield } from "lucide-react";
@@ -95,7 +95,7 @@ export default function StatsAnalyticsView() {
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#f2efe9]">
           Stats &amp; Analytics
         </h1>
-        <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+        <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
           Cross-season breakdowns of winners, archetype performance, and roster trends.
         </p>
       </div>

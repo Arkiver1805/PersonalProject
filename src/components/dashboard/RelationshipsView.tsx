@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
@@ -165,7 +165,7 @@ export default function RelationshipsView() {
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9]">
           Relationships
         </h1>
-        <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+        <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
           Visualize castaway bonds, rivalries, and tribe dynamics
         </p>
       </div>
@@ -353,7 +353,7 @@ export default function RelationshipsView() {
                 })}
               </svg>
 
-              <div className="absolute bottom-3 left-3 rounded-xl border border-[#4B724D]/40 bg-[#0a120a]/85 px-3 py-2 text-[10px] space-y-1">
+              <div className="absolute bottom-3 left-3 rounded-xl border border-[#4B724D]/40 bg-[#0d170e]/85 px-3 py-2 text-[10px] space-y-1">
                 <p className="flex items-center gap-1.5 text-[#8fb891]">
                   <span className="h-2 w-2 rounded-full bg-[#4B724D]" /> Allies
                 </p>

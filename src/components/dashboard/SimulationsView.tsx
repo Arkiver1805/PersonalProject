@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import {
@@ -12,6 +12,7 @@ import {
   Sliders,
 } from "lucide-react";
 import type { CharacterRecord } from "./CharactersView";
+import { LOCATIONS } from "./locations";
 
 interface TribeConfig {
   id: number;
@@ -28,6 +29,144 @@ const TRIBE_PALETTE = [
   { name: "Moss Olive", hex: "#4B724D" },
   { name: "Ocean Teal", hex: "#2D8B8B" },
   { name: "Royal Violet", hex: "#8B5CF6" },
+];
+
+export interface SimLocation {
+  id: string;
+  name: string;
+  tags: string[];
+  description: string;
+  image: string; // Place your downloaded photos in public/images/locations/
+  overlayColor: string; // Matches each biome's mood while keeping text readable
+  modifiers: {
+    shelter: "Easy" | "Moderate" | "Hard";
+    foraging: "Low" | "Moderate" | "High";
+    waterAccess: "Abundant" | "Limited" | "Scarce";
+    weatherRisk: string;
+  };
+}
+
+export const SIM_LOCATIONS: SimLocation[] = [
+  {
+    id: "tropical-island",
+    name: "Tropical Island",
+    tags: ["HUMID", "COASTAL", "MONSOON"],
+    description:
+      "White-sand beaches, turquoise lagoons, and sudden tropical squalls. Castaways must balance shelter-building against ocean foraging while navigating hidden coves.",
+    image: "/images/locations/tropical-island.jpg",
+    overlayColor: "rgba(16, 42, 34, 0.88)",
+    modifiers: {
+      shelter: "Moderate",
+      foraging: "High",
+      waterAccess: "Limited",
+      weatherRisk: "Monsoon Squalls",
+    },
+  },
+  {
+    id: "dense-jungle",
+    name: "Dense Jungle",
+    tags: ["STEAMY", "CANOPY", "WILDLIFE"],
+    description:
+      "Thick emerald canopy, winding riverbeds, and relentless humidity. Secret trails make idol hunts treacherous and camp paranoia run high.",
+    image: "/images/locations/dense-jungle.jpg",
+    overlayColor: "rgba(18, 46, 22, 0.88)",
+    modifiers: {
+      shelter: "Moderate",
+      foraging: "Moderate",
+      waterAccess: "Abundant",
+      weatherRisk: "Heavy Rain & Dampness",
+    },
+  },
+  {
+    id: "scorching-outback",
+    name: "Scorching Outback",
+    tags: ["ARID", "DUSTY", "EXTREME HEAT"],
+    description:
+      "Red-earth canyons, sparse waterholes, and blistering midday sun. Physical endurance is tested to the limit before tribal council.",
+    image: "/images/locations/scorching-outback.jpg",
+    overlayColor: "rgba(58, 28, 18, 0.88)",
+    modifiers: {
+      shelter: "Hard",
+      foraging: "Low",
+      waterAccess: "Scarce",
+      weatherRisk: "Heatwaves",
+    },
+  },
+  {
+    id: "arid-desert",
+    name: "Arid Desert",
+    tags: ["DRY", "WINDSWEPT", "FREEZING NIGHTS"],
+    description:
+      "Endless golden dunes where temperatures plummet after sundown. Only the most resourceful strategists survive the elements.",
+    image: "/images/locations/arid-desert.jpg",
+    overlayColor: "rgba(52, 38, 14, 0.88)",
+    modifiers: {
+      shelter: "Hard",
+      foraging: "Low",
+      waterAccess: "Scarce",
+      weatherRisk: "Sandstorms & Cold Nights",
+    },
+  },
+  {
+    id: "pine-coastline",
+    name: "Pine Coastline",
+    tags: ["TEMPERATE", "TIMBER", "TIDAL"],
+    description:
+      "Pebble beaches backed by evergreen forests. Plenty of firewood and shellfish keep tribes going, though cold rain and heavy fog test camp morale.",
+    image: "/images/locations/pine-coastline.jpg",
+    overlayColor: "rgba(18, 32, 34, 0.88)",
+    modifiers: {
+      shelter: "Easy",
+      foraging: "Moderate",
+      waterAccess: "Abundant",
+      weatherRisk: "Cold Rain & Fog",
+    },
+  },
+  {
+    id: "limestone-coves",
+    name: "Limestone Coves",
+    tags: ["COASTAL", "SHELTERED", "CLEAR WATER"],
+    description:
+      "Karst sea cliffs surrounding calm turquoise bays and hidden beaches. Natural rock overhangs make strong shelters, while reef fishing keeps tribes fed.",
+    image: "/images/locations/limestone-coves.jpg",
+    overlayColor: "rgba(14, 38, 42, 0.88)",
+    modifiers: {
+      shelter: "Easy",
+      foraging: "High",
+      waterAccess: "Limited",
+      weatherRisk: "High Tides",
+    },
+  },
+  {
+    id: "bamboo-riverbank",
+    name: "Bamboo Riverbank",
+    tags: ["TROPICAL", "FRESHWATER", "RESOURCE-RICH"],
+    description:
+      "Wide riverbanks lined with towering bamboo groves. Fast-growing timber makes shelter construction easy, while rising water levels force smart camp placement.",
+    image: "/images/locations/bamboo-riverbank.jpg",
+    overlayColor: "rgba(22, 42, 24, 0.88)",
+    modifiers: {
+      shelter: "Easy",
+      foraging: "High",
+      waterAccess: "Abundant",
+      weatherRisk: "Flash Flooding",
+    },
+  },
+  {
+    id: "savanna-riverbed",
+    name: "Savanna Riverbed",
+    tags: ["DRY", "SEASONAL", "WILDLIFE"],
+    description:
+      "Sun-baked scrubland clustered around a permanent watering hole. Scarce shade and open sightlines make camp life tense, with no easy place for quiet talks.",
+    image: "/images/locations/savanna-riverbed.jpg",
+    overlayColor: "rgba(48, 34, 18, 0.88)",
+    modifiers: {
+      shelter: "Moderate",
+      foraging: "Moderate",
+      waterAccess: "Limited",
+      weatherRisk: "Dry Winds & Dust",
+    },
+  },
 ];
 
 const DEFAULT_TRIBES: TribeConfig[] = [
@@ -81,7 +220,7 @@ export default function SimulationsView({
   const [setupStep, setSetupStep] = useState<"cast" | "settings" | "location">("cast");
   const [tribeCount, setTribeCount] = useState<1 | 2 | 3>(2);
   const [seasonLogoUrl, setSeasonLogoUrl] = useState("");
-  const [locationTheme, setLocationTheme] = useState("island");
+  const [locationTheme, setLocationTheme] = useState("tropical-island");
   const [juryMode, setJuryMode] = useState<"vote_winner" | "vote_eliminate">("vote_winner");
   const [finalFormat, setFinalFormat] = useState<"final2" | "final3" | "final4" | "random">("final3");
   const [shotInTheDark, setShotInTheDark] = useState(false);
@@ -142,6 +281,27 @@ export default function SimulationsView({
   }, []);
   const [previewChar, setPreviewChar] = useState<CharacterRecord | null>(null);
   const [draggedChar, setDraggedChar] = useState<CharacterRecord | null>(null);
+
+  useEffect(() => {
+    if (setupStep !== "location") return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "ArrowLeft") {
+        setLocationTheme((prev) => {
+          const idx = LOCATIONS.findIndex((l) => l.id === prev);
+          const cur = idx >= 0 ? idx : 0;
+          return LOCATIONS[(cur - 1 + LOCATIONS.length) % LOCATIONS.length].id;
+        });
+      } else if (e.key === "ArrowRight") {
+        setLocationTheme((prev) => {
+          const idx = LOCATIONS.findIndex((l) => l.id === prev);
+          const cur = idx >= 0 ? idx : 0;
+          return LOCATIONS[(cur + 1) % LOCATIONS.length].id;
+        });
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [setupStep]);
 
   useEffect(() => {
     fetch("/api/characters")
@@ -285,7 +445,7 @@ export default function SimulationsView({
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9]">
             New Simulation
           </h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+          <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
             {setupStep === "cast"
               ? "Step 1: Pick your cast, customize tribes, and assign contestants."
               : setupStep === "settings"
@@ -301,7 +461,7 @@ export default function SimulationsView({
             onClick={() => setSetupStep("cast")}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold transition ${setupStep === "cast"
               ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
-              : "border-[#4B724D]/45 bg-[#142214]/70 text-[#b7c4b6] hover:border-[#D49B2A]/50"
+              : "border-[#4B724D]/45 bg-[#142214]/70 text-[#a7b5a6] hover:border-[#D49B2A]/50"
               }`}
           >
             <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#142214] text-[10px]">
@@ -316,7 +476,7 @@ export default function SimulationsView({
             onClick={() => setSetupStep("settings")}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed ${setupStep === "settings"
               ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
-              : "border-[#4B724D]/45 bg-[#142214]/70 text-[#b7c4b6] hover:border-[#D49B2A]/50"
+              : "border-[#4B724D]/45 bg-[#142214]/70 text-[#a7b5a6] hover:border-[#D49B2A]/50"
               }`}
           >
             <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#142214] text-[10px]">
@@ -331,7 +491,7 @@ export default function SimulationsView({
             onClick={() => setSetupStep("location")}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed ${setupStep === "location"
               ? "border-[#D49B2A] bg-[#D49B2A]/20 text-[#D49B2A]"
-              : "border-[#4B724D]/45 bg-[#142214]/70 text-[#b7c4b6] hover:border-[#D49B2A]/50"
+              : "border-[#4B724D]/45 bg-[#142214]/70 text-[#a7b5a6] hover:border-[#D49B2A]/50"
               }`}
           >
             <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#142214] text-[10px]">
@@ -345,7 +505,7 @@ export default function SimulationsView({
       {setupStep === "settings" && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#4B724D]/35 bg-[#142214]/60 px-3.5 py-2 text-xs">
-            <div className="flex items-center gap-2 text-[#b7c4b6]">
+            <div className="flex items-center gap-2 text-[#a7b5a6]">
               <span className="font-semibold text-[#f2efe9]">Cast Finalized:</span>
               <span>
                 {allAssigned.length} Castaway{allAssigned.length === 1 ? "" : "s"} across{" "}
@@ -949,48 +1109,6 @@ export default function SimulationsView({
       )}
 
       {setupStep === "location" && (() => {
-        const LOCATIONS = [
-          {
-            id: "island",
-            name: "Tropical Island",
-            climate: "Humid • Coastal • Monsoon",
-            description:
-              "White-sand beaches, turquoise lagoons, and sudden tropical squalls. Castaways must balance shelter-building against ocean foraging while navigating hidden coves.",
-            gradient: "from-[#0f3b3e] via-[#174d3b] to-[#0c1a12]",
-            accent: "#2D8B8B",
-            emoji: "🏝️",
-          },
-          {
-            id: "jungle",
-            name: "Dense Jungle",
-            climate: "Steamy • Canopy • Wildlife",
-            description:
-              "Thick emerald canopy, winding riverbeds, and relentless humidity. Secret trails make idol hunts treacherous and camp paranoia run high.",
-            gradient: "from-[#1a3d1c] via-[#274e23] to-[#0c160d]",
-            accent: "#4B724D",
-            emoji: "🌴",
-          },
-          {
-            id: "outback",
-            name: "Scorching Outback",
-            climate: "Arid • Dusty • Extreme Heat",
-            description:
-              "Red-earth canyons, sparse waterholes, and blistering midday sun. Physical endurance is tested to the limit before tribal council.",
-            gradient: "from-[#5a2614] via-[#7a351a] to-[#1a0e0a]",
-            accent: "#C84B22",
-            emoji: "🏜️",
-          },
-          {
-            id: "desert",
-            name: "Arid Desert",
-            climate: "Dry • Windswept • Freezing Nights",
-            description:
-              "Endless golden dunes where temperatures plummet after sundown. Only the most resourceful strategists survive the elements.",
-            gradient: "from-[#593f14] via-[#78561a] to-[#1a1409]",
-            accent: "#D49B2A",
-            emoji: "☀️",
-          },
-        ];
         const currentIdx = Math.max(
           0,
           LOCATIONS.findIndex((l) => l.id === locationTheme)
@@ -998,15 +1116,19 @@ export default function SimulationsView({
         const currentLoc = LOCATIONS[currentIdx];
         const prevLoc = () =>
           setLocationTheme(
-            LOCATIONS[(currentIdx - 1 + LOCATIONS.length) % LOCATIONS.length].id
+            LOCATIONS[
+              (currentIdx - 1 + LOCATIONS.length) % LOCATIONS.length
+            ].id
           );
         const nextLoc = () =>
-          setLocationTheme(LOCATIONS[(currentIdx + 1) % LOCATIONS.length].id);
+          setLocationTheme(
+            LOCATIONS[(currentIdx + 1) % LOCATIONS.length].id
+          );
 
         return (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#4B724D]/35 bg-[#142214]/60 px-3.5 py-2 text-xs">
-              <div className="flex items-center gap-2 text-[#b7c4b6]">
+              <div className="flex items-center gap-2 text-[#a7b5a6]">
                 <span className="font-semibold text-[#f2efe9]">Selected Location:</span>
                 <span>{currentLoc.name}</span>
               </div>
@@ -1021,37 +1143,94 @@ export default function SimulationsView({
             </div>
 
             <div className="torch-glass rounded-2xl p-5 space-y-5">
-              <div
-                className={`relative rounded-2xl border p-6 sm:p-8 bg-gradient-to-br ${currentLoc.gradient} overflow-hidden`}
-                style={{ borderColor: `${currentLoc.accent}66` }}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                  <div className="space-y-3 max-w-2xl">
-                    <span
-                      className="inline-block rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider"
-                      style={{
-                        borderColor: `${currentLoc.accent}88`,
-                        backgroundColor: `${currentLoc.accent}22`,
-                        color: "#f2efe9",
-                      }}
-                    >
-                      {currentLoc.climate}
-                    </span>
-                    <h2 className="text-2xl sm:text-3xl font-bold text-[#f2efe9]">
-                      {currentLoc.name}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[#d4dfd3] leading-relaxed">
-                      {currentLoc.description}
-                    </p>
-                  </div>
-                  <div className="text-6xl sm:text-7xl select-none shrink-0 self-center sm:self-auto">
-                    {currentLoc.emoji}
+              <div className="relative min-h-[400px] rounded-2xl border border-[#4B724D]/45 overflow-hidden flex items-center bg-[#0e1611]">
+                {/* Right 55% Full-Bleed Photography */}
+                {LOCATIONS.map((loc) => (
+                  <div
+                    key={loc.id}
+                    className={`absolute inset-y-0 right-0 w-full lg:w-[58%] bg-cover bg-center transition-opacity duration-300 ${loc.id === locationTheme ? "opacity-100" : "opacity-0 pointer-events-none"
+                      }`}
+                    style={{ backgroundImage: `url(${loc.image})` }}
+                  />
+                ))}
+
+                {/* Left-to-Right Dark Olive/Charcoal Blend */}
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      "linear-gradient(to right, #0e1611 0%, #0e1611 40%, rgba(14, 22, 17, 0.75) 60%, rgba(14, 22, 17, 0) 100%)",
+                  }}
+                />
+
+                {/* Left 45% Content */}
+                <div className="relative z-10 p-6 sm:p-8 w-full lg:w-[48%] space-y-4 transition-opacity duration-300">
+                  <span className="inline-block rounded-full border border-[#D49B2A]/45 bg-[#D49B2A]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#D49B2A]">
+                    {currentLoc.tags.join(" â€¢ ")}
+                  </span>
+
+                  <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#f2efe9]">
+                    {currentLoc.name}
+                  </h2>
+
+                  <p className="text-xs sm:text-sm text-[#d4dfd3] leading-relaxed">
+                    {currentLoc.description}
+                  </p>
+
+                  {/* 2x2 Stat Badges Grid */}
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-[11px] pt-1">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#4B724D]/45 bg-[#142214]/80 text-[#a7b5a6] text-xs font-bold">
+                        {currentLoc.stats.shelter.value}/5
+                      </span>
+                      <div>
+                        <p className="text-[10px] text-[#a7b5a6]">Shelter Availability</p>
+                        <p className="font-semibold text-[#D49B2A]">{currentLoc.stats.shelter.rating}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-emerald-300 text-xs font-bold">
+                        {currentLoc.stats.foraging.value}/5
+                      </span>
+                      <div>
+                        <p className="text-[10px] text-[#a7b5a6]">Foraging &amp; Food</p>
+                        <p className="font-semibold text-emerald-300">{currentLoc.stats.foraging.rating}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#D49B2A]/40 bg-[#D49B2A]/10 text-[#D49B2A] text-xs font-bold">
+                        {currentLoc.stats.water.value}/5
+                      </span>
+                      <div>
+                        <p className="text-[10px] text-[#a7b5a6]">Freshwater Access</p>
+                        <p className="font-semibold text-[#D49B2A]">{currentLoc.stats.water.rating}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#C84B22]/50 bg-[#C84B22]/15 text-[#f28b66] text-xs font-bold">
+                        !
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-[#a7b5a6]">Environmental Risk</p>
+                        <p className="font-semibold text-[#f28b66] truncate">{currentLoc.stats.risk.label}</p>
+                      </div>
+                    </div>
+                    <div className="col-span-2 flex items-center gap-2.5 pt-0.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-black/35 text-[#f2efe9] text-xs font-bold">
+                        â˜…
+                      </span>
+                      <div>
+                        <p className="text-[10px] text-[#a7b5a6]">Survival Difficulty</p>
+                        <p className="font-semibold text-[#f2efe9]">{currentLoc.stats.difficulty}</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
 
+              {/* Row 1: Navigation Left + CTA Right */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={prevLoc}
@@ -1068,16 +1247,19 @@ export default function SimulationsView({
                     Next
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
-                  <div className="flex items-center gap-1.5 ml-2">
+                  <span className="rounded-lg border border-[#4B724D]/35 bg-[#142214]/70 px-2.5 py-1 text-[11px] text-[#a7b5a6]">
+                    {currentIdx + 1} of {LOCATIONS.length} Locations
+                  </span>
+                  <div className="flex items-center gap-1.5 ml-1">
                     {LOCATIONS.map((loc) => (
                       <button
                         key={loc.id}
                         type="button"
                         onClick={() => setLocationTheme(loc.id)}
                         aria-label={loc.name}
-                        className={`h-2.5 rounded-full transition-all ${loc.id === locationTheme
-                          ? "w-6 bg-[#D49B2A]"
-                          : "w-2.5 bg-[#4B724D]/50 hover:bg-[#4B724D]"
+                        className={`h-2 rounded-full transition-all ${loc.id === locationTheme
+                          ? "w-2.5 bg-[#C84B22]"
+                          : "w-2 bg-[#4B724D]/50 hover:bg-[#4B724D]"
                           }`}
                       />
                     ))}
@@ -1119,6 +1301,34 @@ export default function SimulationsView({
                   Play Round by Round
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
+              </div>
+
+              {/* Row 2: Full-Width 8-Column Thumbnail Bar */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 pt-1">
+                {LOCATIONS.map((loc) => {
+                  const isActive = loc.id === locationTheme;
+                  return (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      onClick={() => setLocationTheme(loc.id)}
+                      className={`group relative aspect-[16/10] rounded-xl overflow-hidden border-2 transition ${isActive
+                        ? "border-[#D49B2A] shadow-[0_0_14px_rgba(212,155,42,0.45)]"
+                        : "border-[#4B724D]/40 opacity-75 hover:opacity-100 hover:border-[#D49B2A]/60"
+                        }`}
+                    >
+                      <div
+                        className="h-full w-full bg-cover bg-center transition-transform duration-300 group-hover:scale-105"
+                        style={{ backgroundImage: `url(${loc.image})` }}
+                      />
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-2 py-1.5 text-center">
+                        <p className="text-[10px] font-semibold text-[#f2efe9] truncate">
+                          {loc.name}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1299,8 +1509,8 @@ export default function SimulationsView({
                 onChange={(e) => setPoolSort(e.target.value)}
                 className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9]"
               >
-                <option value="az">Sort: Name (Aâ€“Z)</option>
-                <option value="za">Sort: Name (Zâ€“A)</option>
+                <option value="az">Sort: Name (AÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Z)</option>
+                <option value="za">Sort: Name (ZÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“A)</option>
                 <option value="age-asc">Sort: Age (Youngest)</option>
                 <option value="age-desc">Sort: Age (Oldest)</option>
                 <option value="phy">Sort: Highest Physical</option>
@@ -1370,7 +1580,7 @@ export default function SimulationsView({
                   <div className="flex items-center gap-2.5 min-w-[160px] flex-1">
                     <label
                       title="Upload Tribe Logo (Optional)"
-                      className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed bg-[#0a120a]/70 overflow-hidden hover:opacity-80 transition"
+                      className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed bg-[#0d170e]/70 overflow-hidden hover:opacity-80 transition"
                       style={{ borderColor: tribe.color }}
                     >
                       {tribe.logoUrl ? (
@@ -1599,7 +1809,7 @@ export default function SimulationsView({
                     onClick={() => setPreviewChar(null)}
                     className="text-sm text-[#a7b5a6] hover:text-[#f2efe9] transition"
                   >
-                    âœ•
+                    ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¢
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start overflow-y-auto flex-1 min-h-0 pr-1">
@@ -1654,7 +1864,7 @@ export default function SimulationsView({
                       <p className="text-[10px] font-bold uppercase tracking-wider text-[#D49B2A] mb-1">
                         Personality
                       </p>
-                      <p className="text-xs text-[#b7c4b6] italic leading-relaxed">
+                      <p className="text-xs text-[#a7b5a6] italic leading-relaxed">
                         {previewChar.personality
                           ? `"${previewChar.personality}"`
                           : "No personality description added."}
@@ -1662,12 +1872,12 @@ export default function SimulationsView({
                     </div>
                     <div className="grid grid-cols-2 gap-2.5 text-xs">
                       {[
-                        { label: "Age", value: previewChar.age ? String(previewChar.age) : "â€”" },
-                        { label: "Gender", value: previewChar.gender || "â€”" },
-                        { label: "Ethnicity", value: previewChar.ethnicity || "â€”" },
-                        { label: "Nationality", value: previewChar.nationality || "â€”" },
-                        { label: "Sexuality", value: previewChar.sexuality || "â€”" },
-                        { label: "Hometown", value: previewChar.hometown || "â€”" },
+                        { label: "Age", value: previewChar.age ? String(previewChar.age) : "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â" },
+                        { label: "Gender", value: previewChar.gender || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â" },
+                        { label: "Ethnicity", value: previewChar.ethnicity || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â" },
+                        { label: "Nationality", value: previewChar.nationality || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â" },
+                        { label: "Sexuality", value: previewChar.sexuality || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â" },
+                        { label: "Hometown", value: previewChar.hometown || "ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â" },
                       ].map((item) => (
                         <div
                           key={item.label}

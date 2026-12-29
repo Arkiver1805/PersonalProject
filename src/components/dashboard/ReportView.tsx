@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import { Flag, Send, CheckCircle2, Clock, XCircle } from "lucide-react";

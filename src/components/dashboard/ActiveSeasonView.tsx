@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import type { SimulationSetup } from "./SimulationsView";
 import type { CharacterRecord } from "./CharactersView";
+import { LOCATIONS, LOCATION_THEMES, DEFAULT_LOCATION_THEME } from "./locations";
 
 import {
   getActiveSimulationId,
@@ -264,7 +265,7 @@ export default function ActiveSeasonView({
     setVoteReveal(null);
     setRoundSnapshot(null);
     setLogs([
-      `🔄 Season restarted: ${setup.seasonName} begins anew with the original tribes!`,
+      `ðŸ”„ Season restarted: ${setup.seasonName} begins anew with the original tribes!`,
     ]);
     setConfirmRestart(false);
   }
@@ -358,7 +359,7 @@ export default function ActiveSeasonView({
       })
     );
     setLogs((prev) => [
-      `🔀 Day ${currentDay} — ${player.name} swapped from ${fromTribe.name} to ${toTribe.name}.`,
+      `ðŸ”€ Day ${currentDay} â€” ${player.name} swapped from ${fromTribe.name} to ${toTribe.name}.`,
       ...prev,
     ]);
   };
@@ -480,7 +481,7 @@ export default function ActiveSeasonView({
         }
         upsertSavedSimulation({ ...record, logs: logs.slice(0, 30) }, simScope);
       } catch {
-        showToast("Storage full — delete an old simulation to free space.");
+        showToast("Storage full â€” delete an old simulation to free space.");
         return;
       }
     }
@@ -565,7 +566,7 @@ export default function ActiveSeasonView({
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9]">
             Current Season
           </h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+          <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
             Continue your active season simulation, run immunity challenges, and
             cast Tribal Council votes.
           </p>
@@ -631,7 +632,7 @@ export default function ActiveSeasonView({
       },
     ]);
     setLogs((prev) => [
-      `Day ${currentDay}: 🤝 ${founderName ? `${founderName} founded alliance` : "Alliance"} "${trimmed}".`,
+      `Day ${currentDay}: ðŸ¤ ${founderName ? `${founderName} founded alliance` : "Alliance"} "${trimmed}".`,
       ...prev,
     ]);
     setNewAllianceName("");
@@ -762,7 +763,7 @@ export default function ActiveSeasonView({
       "Close Ally",
       "Trust",
       "Mentor",
-      "Protégé",
+      "ProtÃ©gÃ©",
       "Showmance",
       "Loyal",
       "Friend",
@@ -939,6 +940,38 @@ export default function ActiveSeasonView({
     });
 
     const day = currentDay;
+    // Environmental Mechanics: decrement existing conditions & roll for new location-based condition
+    const nextConditions: typeof envConditions = {};
+    for (const [cid, cond] of Object.entries(envConditions)) {
+      if (cond.roundsLeft > 1) {
+        nextConditions[cid] = { ...cond, roundsLeft: cond.roundsLeft - 1 };
+      }
+    }
+    const lowResources =
+      activeLoc.stats.shelter.value <= 2 || activeLoc.stats.water.value <= 2;
+    const riskChance =
+      activeLoc.stats.risk.severity === "high"
+        ? 0.4
+        : activeLoc.stats.risk.severity === "moderate"
+          ? 0.22
+          : 0.1;
+    const totalEnvChance = riskChance + (lowResources ? 0.12 : 0);
+    if (remaining.length > 0 && Math.random() < totalEnvChance) {
+      const target = remaining[Math.floor(Math.random() * remaining.length)];
+      const isPhy = lowResources || Math.random() < 0.65;
+      const stat: "PHY" | "SOC" = isPhy ? "PHY" : "SOC";
+      const label = lowResources && isPhy
+        ? `${activeLoc.stats.risk.label} Fatigue`
+        : activeLoc.stats.risk.label;
+      const roundsLeft = Math.random() < 0.5 ? 1 : 2;
+      nextConditions[target.id] = { label, stat, delta: -1, roundsLeft };
+      setLogs((prev) => [
+        `Day ${day} (${activeLoc.name}): ${target.name} is affected by ${label} (-1 ${stat} for ${roundsLeft} round${roundsLeft > 1 ? "s" : ""}).`,
+        ...prev,
+      ]);
+    }
+    setEnvConditions(nextConditions);
+
     if (roundMode === "camp-only") {
       const speakers = remaining.slice(0, Math.min(2, remaining.length));
       const campEvents: string[] = [];
@@ -952,13 +985,13 @@ export default function ActiveSeasonView({
           setRelationships((prev) => ({ ...prev, [key]: chosenRel }));
           setRelationshipRounds((prev) => ({ ...prev, [key]: round }));
           campEvents.push(
-            `🏕️ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
+            `ðŸ•ï¸ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
           );
         }
       }
       if (campEvents.length === 0) {
         campEvents.push(
-          `🏕️ Day ${day} (Camp Life): Castaways strategize around camp.`
+          `ðŸ•ï¸ Day ${day} (Camp Life): Castaways strategize around camp.`
         );
       }
       setLogs((prev) => [...campEvents.reverse(), ...prev]);
@@ -1050,7 +1083,7 @@ export default function ActiveSeasonView({
         color: rewardTribe?.color,
       });
       setLogs((prev) => [
-        `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
+        `ðŸŽ Day ${day} (Reward Challenge â€” ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
         ...prev,
       ]);
       setCurrentDay((d) => {
@@ -1093,7 +1126,7 @@ export default function ActiveSeasonView({
           } as (typeof prev)[number],
         ]);
         setLogs((prev) => [
-          `Day ${day}: 🏆 Final Challenge — ${soleSurvivor.name} outlasted ${remaining
+          `Day ${day}: ðŸ† Final Challenge â€” ${soleSurvivor.name} outlasted ${remaining
             .filter((f) => f.id !== soleSurvivor.id)
             .map((f) => f.name)
             .join(" & ")} to win Sole Survivor!`,
@@ -1266,7 +1299,7 @@ export default function ActiveSeasonView({
             day,
             winnerName: `${firstT.name} (1st)${secondT ? ` & ${secondT.name} (2nd)` : ""}`,
             rewardName: "Tribal Immunity",
-            effect: `${firstT.name} gets +1 Physical & +1 Social · ${targetTribe.name} goes to Tribal Council`,
+            effect: `${firstT.name} gets +1 Physical & +1 Social Â· ${targetTribe.name} goes to Tribal Council`,
             color: firstT.color,
           });
         }
@@ -1364,6 +1397,38 @@ export default function ActiveSeasonView({
       : baseTargetTribe;
 
     const day = currentDay;
+    // Environmental Mechanics: decrement existing conditions & roll for new location-based condition
+    const nextConditions: typeof envConditions = {};
+    for (const [cid, cond] of Object.entries(envConditions)) {
+      if (cond.roundsLeft > 1) {
+        nextConditions[cid] = { ...cond, roundsLeft: cond.roundsLeft - 1 };
+      }
+    }
+    const lowResources =
+      activeLoc.stats.shelter.value <= 2 || activeLoc.stats.water.value <= 2;
+    const riskChance =
+      activeLoc.stats.risk.severity === "high"
+        ? 0.4
+        : activeLoc.stats.risk.severity === "moderate"
+          ? 0.22
+          : 0.1;
+    const totalEnvChance = riskChance + (lowResources ? 0.12 : 0);
+    if (remaining.length > 0 && Math.random() < totalEnvChance) {
+      const target = remaining[Math.floor(Math.random() * remaining.length)];
+      const isPhy = lowResources || Math.random() < 0.65;
+      const stat: "PHY" | "SOC" = isPhy ? "PHY" : "SOC";
+      const label = lowResources && isPhy
+        ? `${activeLoc.stats.risk.label} Fatigue`
+        : activeLoc.stats.risk.label;
+      const roundsLeft = Math.random() < 0.5 ? 1 : 2;
+      nextConditions[target.id] = { label, stat, delta: -1, roundsLeft };
+      setLogs((prev) => [
+        `Day ${day} (${activeLoc.name}): ${target.name} is affected by ${label} (-1 ${stat} for ${roundsLeft} round${roundsLeft > 1 ? "s" : ""}).`,
+        ...prev,
+      ]);
+    }
+    setEnvConditions(nextConditions);
+
     if (roundMode === "camp-only") {
       const speakers = remaining.slice(0, Math.min(2, remaining.length));
       const campEvents: string[] = [];
@@ -1377,13 +1442,13 @@ export default function ActiveSeasonView({
           setRelationships((prev) => ({ ...prev, [key]: chosenRel }));
           setRelationshipRounds((prev) => ({ ...prev, [key]: round }));
           campEvents.push(
-            `🏕️ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
+            `ðŸ•ï¸ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
           );
         }
       }
       if (campEvents.length === 0) {
         campEvents.push(
-          `🏕️ Day ${day} (Camp Life): Castaways strategize around camp.`
+          `ðŸ•ï¸ Day ${day} (Camp Life): Castaways strategize around camp.`
         );
       }
       setLogs((prev) => [...campEvents.reverse(), ...prev]);
@@ -1475,7 +1540,7 @@ export default function ActiveSeasonView({
         color: rewardTribe?.color,
       });
       setLogs((prev) => [
-        `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
+        `ðŸŽ Day ${day} (Reward Challenge â€” ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
         ...prev,
       ]);
       setCurrentDay((d) => {
@@ -1582,7 +1647,7 @@ export default function ActiveSeasonView({
           extraVoteTargetName = extraTarget.name;
           extraVotePlayerId = fPlayer.id;
           roundLogs.push(
-            `✨ Day ${currentDay}: ${fPlayer.name} plays an Extra Vote for ${extraTarget.name}!`
+            `âœ¨ Day ${currentDay}: ${fPlayer.name} plays an Extra Vote for ${extraTarget.name}!`
           );
         } else if (advName === "Steal-a-Vote") {
           const stealFrom =
@@ -1597,7 +1662,7 @@ export default function ActiveSeasonView({
           extraVoteTargetName = extraTarget.name;
           extraVotePlayerId = fPlayer.id;
           roundLogs.push(
-            `✨ Day ${currentDay}: ${fPlayer.name} plays Steal-a-Vote${stealFrom ? ` on ${stealFrom.name}` : ""} and votes for ${extraTarget.name}!`
+            `âœ¨ Day ${currentDay}: ${fPlayer.name} plays Steal-a-Vote${stealFrom ? ` on ${stealFrom.name}` : ""} and votes for ${extraTarget.name}!`
           );
         } else if (advName === "Block-a-Vote") {
           const blockTarget =
@@ -1607,7 +1672,7 @@ export default function ActiveSeasonView({
             targetTribe.members.find((m) => m.id !== fPlayer.id);
           if (blockTarget) blockedVoterIds.add(blockTarget.id);
           roundLogs.push(
-            `🚫 Day ${currentDay}: ${fPlayer.name} plays Block-a-Vote${blockTarget ? ` on ${blockTarget.name}` : ""}!`
+            `ðŸš« Day ${currentDay}: ${fPlayer.name} plays Block-a-Vote${blockTarget ? ` on ${blockTarget.name}` : ""}!`
           );
         } else if (advName === "Block-a-Vote") {
           const blocked =
@@ -1616,7 +1681,7 @@ export default function ActiveSeasonView({
             ) || targetTribe.members.find((m) => m.id !== fPlayer.id);
           if (blocked) blockedVoterIds.add(blocked.id);
           roundLogs.push(
-            `✨ Day ${currentDay}: ${fPlayer.name} plays Block-a-Vote${blocked ? ` on ${blocked.name}` : ""}!`
+            `âœ¨ Day ${currentDay}: ${fPlayer.name} plays Block-a-Vote${blocked ? ` on ${blocked.name}` : ""}!`
           );
         } else if (advName === "Bank Your Vote") {
           removeOneVote = true;
@@ -1625,19 +1690,19 @@ export default function ActiveSeasonView({
             [fPlayer.id]: [...(prev[fPlayer.id] || []), "Extra Vote"],
           }));
           roundLogs.push(
-            `✨ Day ${currentDay}: ${fPlayer.name} banks their vote and gains an Extra Vote for a future Tribal!`
+            `âœ¨ Day ${currentDay}: ${fPlayer.name} banks their vote and gains an Extra Vote for a future Tribal!`
           );
         } else if (advName === "Idol Nullifier") {
           idolCanceledTarget = null;
           roundLogs.push(
-            `✨ Day ${currentDay}: ${fPlayer.name} plays an Idol Nullifier! Any idol protection tonight is nullified.`
+            `âœ¨ Day ${currentDay}: ${fPlayer.name} plays an Idol Nullifier! Any idol protection tonight is nullified.`
           );
         } else if (advName === "Safety Without Power") {
           removeOneVote = true;
           idolCanceledTarget = fPlayer;
           if (booted.id === fPlayer.id) booted = runnerUp;
           roundLogs.push(
-            `✨ Day ${currentDay}: ${fPlayer.name} plays Safety Without Power and leaves Tribal Council safe!`
+            `âœ¨ Day ${currentDay}: ${fPlayer.name} plays Safety Without Power and leaves Tribal Council safe!`
           );
         } else if (advName === "Shot in the Dark") {
           removeOneVote = true;
@@ -1646,11 +1711,11 @@ export default function ActiveSeasonView({
             idolCanceledTarget = fPlayer;
             if (booted.id === fPlayer.id) booted = runnerUp;
             roundLogs.push(
-              `🎲 Day ${currentDay}: ${fPlayer.name} plays Shot in the Dark — SAFE! All votes against ${fPlayer.name} do not count.`
+              `ðŸŽ² Day ${currentDay}: ${fPlayer.name} plays Shot in the Dark â€” SAFE! All votes against ${fPlayer.name} do not count.`
             );
           } else {
             roundLogs.push(
-              `🎲 Day ${currentDay}: ${fPlayer.name} plays Shot in the Dark — NOT SAFE.`
+              `ðŸŽ² Day ${currentDay}: ${fPlayer.name} plays Shot in the Dark â€” NOT SAFE.`
             );
           }
         } else if (advName === "Knowledge is Power") {
@@ -1665,16 +1730,16 @@ export default function ActiveSeasonView({
               [fPlayer.id]: [...(prev[fPlayer.id] || []), stolen],
             }));
             roundLogs.push(
-              `✨ Day ${currentDay}: ${fPlayer.name} plays Knowledge is Power and steals ${stolen} from ${victim.name}!`
+              `âœ¨ Day ${currentDay}: ${fPlayer.name} plays Knowledge is Power and steals ${stolen} from ${victim.name}!`
             );
           } else {
             roundLogs.push(
-              `✨ Day ${currentDay}: ${fPlayer.name} plays Knowledge is Power, but no one on the tribe has an advantage to steal.`
+              `âœ¨ Day ${currentDay}: ${fPlayer.name} plays Knowledge is Power, but no one on the tribe has an advantage to steal.`
             );
           }
         } else {
           roundLogs.push(
-            `✨ Day ${currentDay}: ${fPlayer.name} plays their ${advName}! Any votes cast for ${fPlayer.name} will not count.`
+            `âœ¨ Day ${currentDay}: ${fPlayer.name} plays their ${advName}! Any votes cast for ${fPlayer.name} will not count.`
           );
           idolCanceledTarget = fPlayer;
           if (booted.id === fPlayer.id) {
@@ -1702,7 +1767,7 @@ export default function ActiveSeasonView({
         ),
       }));
       roundLogs.push(
-        `✨ ${booted.name} senses the target and plays their ${defensiveAdv}! Any votes cast for ${booted.name} will not count.`
+        `âœ¨ ${booted.name} senses the target and plays their ${defensiveAdv}! Any votes cast for ${booted.name} will not count.`
       );
       idolCanceledTarget = booted;
       booted = runnerUp;
@@ -1727,10 +1792,10 @@ export default function ActiveSeasonView({
 
     const locKey = setup?.locationTheme || "island";
     const locEvents: Record<string, string> = {
-      island: "🌊 High tides and monsoon winds sweep across the beach camp.",
-      jungle: "🌿 Dense jungle humidity tests endurance as castaways search the brush.",
-      outback: "☀️ Scorching outback heat drains physical energy at camp.",
-      desert: "🏜️ Freezing desert nights and scarce water heighten camp paranoia.",
+      island: "ðŸŒŠ High tides and monsoon winds sweep across the beach camp.",
+      jungle: "ðŸŒ¿ Dense jungle humidity tests endurance as castaways search the brush.",
+      outback: "â˜€ï¸ Scorching outback heat drains physical energy at camp.",
+      desert: "ðŸœï¸ Freezing desert nights and scarce water heighten camp paranoia.",
     };
     if (locEvents[locKey] && Math.random() < 0.45) {
       roundLogs.push(locEvents[locKey]);
@@ -1742,7 +1807,7 @@ export default function ActiveSeasonView({
           Math.floor(Math.random() * targetTribe.members.length)
         ];
       roundLogs.push(
-        `🏝️ ${exiled.name} was sent to Exile Island before Tribal Council.`
+        `ðŸï¸ ${exiled.name} was sent to Exile Island before Tribal Council.`
       );
       const idolChance = locKey === "jungle" ? 0.4 : 0.3;
       if (setup.idolsEnabled && Math.random() < idolChance) {
@@ -1751,7 +1816,7 @@ export default function ActiveSeasonView({
           [exiled.id]: [...(prev[exiled.id] || []), "Hidden Immunity Idol"],
         }));
         roundLogs.push(
-          `✨ ${exiled.name} found a Hidden Immunity Idol on Exile Island!`
+          `âœ¨ ${exiled.name} found a Hidden Immunity Idol on Exile Island!`
         );
       }
     }
@@ -1768,7 +1833,7 @@ export default function ActiveSeasonView({
       const tally: Record<string, number> = {};
       voters.forEach((voter) => {
         if (blockedVoterIds.has(voter.id)) {
-          voterMap[voter.id] = "—";
+          voterMap[voter.id] = "â€”";
           return;
         }
         const dirId = directedVotes[voter.id];
@@ -1843,7 +1908,7 @@ export default function ActiveSeasonView({
         const flipped = alliedWithPrimary && Math.random() < flipChance;
         if (flipped) {
           roundLogs.push(
-            `⚡ ${voter.name} flips on their alliance and targets ${primaryTarget.name}!`
+            `âš¡ ${voter.name} flips on their alliance and targets ${primaryTarget.name}!`
           );
         }
         const voterEquity =
@@ -1861,7 +1926,7 @@ export default function ActiveSeasonView({
           Math.random() < 0.25;
         if (endgameFlipOnAlt) {
           roundLogs.push(
-            `⚡ ${voter.name} realizes they can't beat ${altTarget.name} in the end and flips on their alliance!`
+            `âš¡ ${voter.name} realizes they can't beat ${altTarget.name} in the end and flips on their alliance!`
           );
         }
         let targetChar = endgameFlipOnAlt
@@ -1878,7 +1943,7 @@ export default function ActiveSeasonView({
             targetChar;
         }
         if (blockedVoterIds.has(voter.id)) {
-          voterMap[voter.id] = "—";
+          voterMap[voter.id] = "â€”";
           continue;
         }
         votes.push(targetChar.name);
@@ -1964,11 +2029,11 @@ export default function ActiveSeasonView({
         const fireLoser = fireWinner.id === p1.id ? p2 : p1;
         booted = fireLoser;
         roundLogs.push(
-          `🔥 2-2 tie at Final 4! No revote — ${p1.name} and ${p2.name} face off in a Fire-Making Challenge. ${fireWinner.name} wins fire and advances to Final 3; ${fireLoser.name} is eliminated in 4th place.`
+          `ðŸ”¥ 2-2 tie at Final 4! No revote â€” ${p1.name} and ${p2.name} face off in a Fire-Making Challenge. ${fireWinner.name} wins fire and advances to Final 3; ${fireLoser.name} is eliminated in 4th place.`
         );
       } else if (revotePool.length >= 2) {
         roundLogs.push(
-          `⚖️ Tie Vote (${tieCount}-${tieCount}) between ${tiedNames.join(" & ")}! Going to a revote...`
+          `âš–ï¸ Tie Vote (${tieCount}-${tieCount}) between ${tiedNames.join(" & ")}! Going to a revote...`
         );
         revoteVoterMap = {};
         const revoteCounts: Record<string, number> = {};
@@ -2007,7 +2072,7 @@ export default function ActiveSeasonView({
             const fireLoser = fireWinner.id === p1.id ? p2 : p1;
             booted = fireLoser;
             roundLogs.push(
-              `🔥 Deadlocked 2-2 tie at Final 4! ${p1.name} and ${p2.name} face off in a Fire-Making Challenge. ${fireWinner.name} wins fire and advances to Final 3; ${fireLoser.name} is eliminated in 4th place.`
+              `ðŸ”¥ Deadlocked 2-2 tie at Final 4! ${p1.name} and ${p2.name} face off in a Fire-Making Challenge. ${fireWinner.name} wins fire and advances to Final 3; ${fireLoser.name} is eliminated in 4th place.`
             );
           } else {
             isRockDraw = true;
@@ -2020,7 +2085,7 @@ export default function ActiveSeasonView({
                 : revotePool[Math.floor(Math.random() * revotePool.length)];
             booted = rockVictim;
             roundLogs.push(
-              `🪨 Deadlocked tie! Drawing rocks... ${rockVictim.name} draws the odd rock and is eliminated!`
+              `ðŸª¨ Deadlocked tie! Drawing rocks... ${rockVictim.name} draws the odd rock and is eliminated!`
             );
           }
         } else if (sortedRevote.length > 0) {
@@ -2030,7 +2095,7 @@ export default function ActiveSeasonView({
           if (revoteBoot) {
             booted = revoteBoot;
             roundLogs.push(
-              `⚖️ Revote breaks the tie: ${revoteBoot.name} is eliminated!`
+              `âš–ï¸ Revote breaks the tie: ${revoteBoot.name} is eliminated!`
             );
           }
         }
@@ -2115,7 +2180,7 @@ export default function ActiveSeasonView({
           isFtc: true,
         },
       ]);
-      const ftcLine = `🏆 Day ${reveal.day} — Final Tribal Council: ${reveal.booted.name} is crowned Sole Survivor of ${setup.seasonName}!`;
+      const ftcLine = `ðŸ† Day ${reveal.day} â€” Final Tribal Council: ${reveal.booted.name} is crowned Sole Survivor of ${setup.seasonName}!`;
       setWinner(reveal.booted);
       setLastRoundVotes({});
       setLogs((prev) => [ftcLine, ...prev]);
@@ -2137,9 +2202,9 @@ export default function ActiveSeasonView({
       );
     const reasonTag =
       bootedStatus === "High Threat"
-        ? " Voted out — biggest perceived threat left."
+        ? " Voted out â€” biggest perceived threat left."
         : sparedGoat
-          ? ` (${sparedGoat.name} spared — seen as a non-threat to take to the Final 2.)`
+          ? ` (${sparedGoat.name} spared â€” seen as a non-threat to take to the Final 2.)`
           : "";
     const hostLabel = setup.hostName || "Host";
     const isJuryBoot =
@@ -2161,8 +2226,8 @@ export default function ActiveSeasonView({
       ? ` and the ${jurorNum}${jurorSuffix} member of our jury`
       : "";
     const hostLine = isNonElimination
-      ? `Day ${reveal.day}: 🛡️ ${hostLabel}: "Non-Elimination Twist! ${reveal.booted.name} received the most votes, but nobody is going home tonight."`
-      : `Day ${reveal.day}: 🔥 ${hostLabel}: "The ${nth} person voted out of Survivor ${seasonName}${juryPhrase}: ${reveal.booted.name}."${reasonTag}`;
+      ? `Day ${reveal.day}: ðŸ›¡ï¸ ${hostLabel}: "Non-Elimination Twist! ${reveal.booted.name} received the most votes, but nobody is going home tonight."`
+      : `Day ${reveal.day}: ðŸ”¥ ${hostLabel}: "The ${nth} person voted out of Survivor ${seasonName}${juryPhrase}: ${reveal.booted.name}."${reasonTag}`;
 
     // Award +0.2 resumeScore to voters in the majority
     setResumeScores((prev) => {
@@ -2190,7 +2255,7 @@ export default function ActiveSeasonView({
     Object.values(reveal.voterMap).forEach((raw) => {
       if (
         !raw ||
-        raw === "—" ||
+        raw === "â€”" ||
         raw === "Banked" ||
         raw === "Safety" ||
         raw === "Shot (Safe)" ||
@@ -2199,7 +2264,7 @@ export default function ActiveSeasonView({
         return;
       }
       raw.split(" / ").forEach((name) => {
-        if (!name || name === "—") return;
+        if (!name || name === "â€”") return;
         if (canceledName && name === canceledName) return;
         tallyCounts[name] = (tallyCounts[name] || 0) + 1;
       });
@@ -2220,7 +2285,7 @@ export default function ActiveSeasonView({
         tribeColor: tribeObj?.color ?? "#D49B2A",
         eliminatedName: reveal.booted.name,
         eliminatedId: reveal.booted.id,
-        voteSummary: voteSummary || "—",
+        voteSummary: voteSummary || "â€”",
         votesByVoter: reveal.voterMap,
         revoteByVoter: (
           reveal as { revoteVoterMap?: Record<string, string> }
@@ -2249,7 +2314,7 @@ export default function ActiveSeasonView({
         ) {
           setIsMerged(true);
           setLogs((l) => [
-            `🤝 Merge Phase! The remaining ${newRemaining.length} castaways have merged into one tribe.`,
+            `ðŸ¤ Merge Phase! The remaining ${newRemaining.length} castaways have merged into one tribe.`,
             ...l,
           ]);
           return [
@@ -2390,6 +2455,38 @@ export default function ActiveSeasonView({
         : eliminated.slice(0, Math.min(9, eliminated.length))
     ).map((e) => e.char);
     const day = currentDay;
+    // Environmental Mechanics: decrement existing conditions & roll for new location-based condition
+    const nextConditions: typeof envConditions = {};
+    for (const [cid, cond] of Object.entries(envConditions)) {
+      if (cond.roundsLeft > 1) {
+        nextConditions[cid] = { ...cond, roundsLeft: cond.roundsLeft - 1 };
+      }
+    }
+    const lowResources =
+      activeLoc.stats.shelter.value <= 2 || activeLoc.stats.water.value <= 2;
+    const riskChance =
+      activeLoc.stats.risk.severity === "high"
+        ? 0.4
+        : activeLoc.stats.risk.severity === "moderate"
+          ? 0.22
+          : 0.1;
+    const totalEnvChance = riskChance + (lowResources ? 0.12 : 0);
+    if (remaining.length > 0 && Math.random() < totalEnvChance) {
+      const target = remaining[Math.floor(Math.random() * remaining.length)];
+      const isPhy = lowResources || Math.random() < 0.65;
+      const stat: "PHY" | "SOC" = isPhy ? "PHY" : "SOC";
+      const label = lowResources && isPhy
+        ? `${activeLoc.stats.risk.label} Fatigue`
+        : activeLoc.stats.risk.label;
+      const roundsLeft = Math.random() < 0.5 ? 1 : 2;
+      nextConditions[target.id] = { label, stat, delta: -1, roundsLeft };
+      setLogs((prev) => [
+        `Day ${day} (${activeLoc.name}): ${target.name} is affected by ${label} (-1 ${stat} for ${roundsLeft} round${roundsLeft > 1 ? "s" : ""}).`,
+        ...prev,
+      ]);
+    }
+    setEnvConditions(nextConditions);
+
     if (roundMode === "camp-only") {
       const speakers = remaining.slice(0, Math.min(2, remaining.length));
       const campEvents: string[] = [];
@@ -2403,13 +2500,13 @@ export default function ActiveSeasonView({
           setRelationships((prev) => ({ ...prev, [key]: chosenRel }));
           setRelationshipRounds((prev) => ({ ...prev, [key]: round }));
           campEvents.push(
-            `🏕️ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
+            `ðŸ•ï¸ Day ${day} (Camp Life): ${a.name} & ${b.name} bond around camp (${chosenRel}).`
           );
         }
       }
       if (campEvents.length === 0) {
         campEvents.push(
-          `🏕️ Day ${day} (Camp Life): Castaways strategize around camp.`
+          `ðŸ•ï¸ Day ${day} (Camp Life): Castaways strategize around camp.`
         );
       }
       setLogs((prev) => [...campEvents.reverse(), ...prev]);
@@ -2501,7 +2598,7 @@ export default function ActiveSeasonView({
         color: rewardTribe?.color,
       });
       setLogs((prev) => [
-        `🎁 Day ${day} (Reward Challenge — ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
+        `ðŸŽ Day ${day} (Reward Challenge â€” ${roundChallenge}): ${rewardWinner} wins "${chosenReward.name}"! (${chosenReward.effect} for all members)`,
         ...prev,
       ]);
       setCurrentDay((d) => {
@@ -2537,7 +2634,7 @@ export default function ActiveSeasonView({
       "Close Ally": 2.8,
       Trust: 2.2,
       Mentor: 2.0,
-      "Protégé": 2.0,
+      "ProtÃ©gÃ©": 2.0,
       Crush: 1.8,
       Respect: 1.2,
       "Uneasy Truce": 0.3,
@@ -2615,10 +2712,10 @@ export default function ActiveSeasonView({
       setLogs((prev) => [
         ...(immuneFinalist
           ? [
-              `Day ${day}: 🛡️ ${immuneFinalist.name} won Final Immunity from the jury vote.`,
+              `Day ${day}: ðŸ›¡ï¸ ${immuneFinalist.name} won Final Immunity from the jury vote.`,
             ]
           : []),
-        `Day ${day}: 🗳️ Jury voted to eliminate ${bootedOrWinner.name}!`,
+        `Day ${day}: ðŸ—³ï¸ Jury voted to eliminate ${bootedOrWinner.name}!`,
         ...prev,
       ]);
     }
@@ -2664,6 +2761,19 @@ export default function ActiveSeasonView({
     setPhase("reading");
   }
 
+  const [showLocPopover, setShowLocPopover] = useState(false);
+  const [showBackConfirm, setShowBackConfirm] = useState(false);
+  const [envConditions, setEnvConditions] = useState<
+    Record<string, { label: string; stat: "PHY" | "SOC"; delta: -1; roundsLeft: number }>
+  >({});
+  const activeLoc =
+    LOCATIONS.find(
+      (l) =>
+        l.id === setup?.locationTheme ||
+        l.id.includes(setup?.locationTheme || "")
+    ) || LOCATIONS[0];
+  const locPalette = LOCATION_THEMES[activeLoc.id] || DEFAULT_LOCATION_THEME;
+
   const locationThemeStyles: Record<string, { background: string; borderColor: string }> = {
     island: {
       background: "linear-gradient(180deg, rgba(14, 42, 47, 0.45) 0%, rgba(10, 18, 14, 0.2) 100%)",
@@ -2681,22 +2791,64 @@ export default function ActiveSeasonView({
       background: "linear-gradient(180deg, rgba(52, 40, 18, 0.45) 0%, rgba(18, 16, 10, 0.2) 100%)",
       borderColor: "rgba(212, 155, 42, 0.28)",
     },
+    "tropical-island": {
+      background: "linear-gradient(180deg, rgba(14, 42, 47, 0.45) 0%, rgba(10, 18, 14, 0.2) 100%)",
+      borderColor: "rgba(56, 189, 248, 0.22)",
+    },
+    "dense-jungle": {
+      background: "linear-gradient(180deg, rgba(16, 48, 22, 0.45) 0%, rgba(10, 18, 14, 0.2) 100%)",
+      borderColor: "rgba(74, 222, 128, 0.22)",
+    },
+    "scorching-outback": {
+      background: "linear-gradient(180deg, rgba(58, 28, 14, 0.45) 0%, rgba(18, 12, 10, 0.2) 100%)",
+      borderColor: "rgba(234, 88, 12, 0.28)",
+    },
+    "arid-desert": {
+      background: "linear-gradient(180deg, rgba(52, 40, 18, 0.45) 0%, rgba(18, 16, 10, 0.2) 100%)",
+      borderColor: "rgba(212, 155, 42, 0.28)",
+    },
+    "pine-coastline": {
+      background: "linear-gradient(180deg, rgba(18, 36, 42, 0.48) 0%, rgba(10, 16, 18, 0.2) 100%)",
+      borderColor: "rgba(100, 160, 175, 0.28)",
+    },
+    "alpine-valley": {
+      background: "linear-gradient(180deg, rgba(20, 44, 34, 0.48) 0%, rgba(10, 18, 14, 0.2) 100%)",
+      borderColor: "rgba(110, 190, 150, 0.28)",
+    },
+    "bamboo-riverbank": {
+      background: "linear-gradient(180deg, rgba(28, 52, 22, 0.48) 0%, rgba(12, 18, 10, 0.2) 100%)",
+      borderColor: "rgba(132, 204, 22, 0.26)",
+    },
+    "savanna-riverbed": {
+      background: "linear-gradient(180deg, rgba(56, 38, 16, 0.48) 0%, rgba(18, 14, 10, 0.2) 100%)",
+      borderColor: "rgba(217, 119, 6, 0.28)",
+    },
   };
   const activeLocStyle =
     locationThemeStyles[setup?.locationTheme || "island"] || locationThemeStyles.island;
 
   return (
     <div
-      className="space-y-5 rounded-3xl border p-4 sm:p-5 transition-colors"
-      style={activeLocStyle}
+      className="sim-themed space-y-5 rounded-3xl border p-4 sm:p-5 backdrop-blur-md transition-colors duration-300"
+      style={
+        {
+          "--sim-surface": locPalette.surface,
+          "--sim-surface-nested": locPalette.nested,
+          "--sim-border": locPalette.border,
+          "--sim-accent": locPalette.accent,
+          "--sim-accent-soft": locPalette.accentSoft,
+          backgroundColor: "var(--sim-surface)",
+          borderColor: "var(--sim-border)",
+        } as React.CSSProperties
+      }
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col items-start">
           {onBack && (
             <button
               type="button"
-              onClick={onBack}
-              className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 hover:bg-[#223A21] px-2.5 py-1 text-xs font-medium text-[#b7c4b6] hover:text-[#f2efe9] transition"
+              onClick={() => setShowBackConfirm(true)}
+              className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-[#4B724D]/40 bg-[#142214]/70 hover:bg-[#223A21] px-2.5 py-1 text-xs font-medium text-[#a7b5a6] hover:text-[#f2efe9] transition"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Simulations
@@ -2712,14 +2864,73 @@ export default function ActiveSeasonView({
             aria-label="Season Name"
             className="bg-transparent text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9] border-b border-transparent hover:border-[#4B724D]/50 focus:border-[#D49B2A] focus:outline-none w-full max-w-md"
           />
-          <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
-            Day {currentDay} · {isMerged ? "Merge Phase" : "Pre-Merge"} ·{" "}
-            {remaining.length} Players Remaining ·{" "}
-            {isMerged || remaining.length <= setup.mergeAt
-              ? "Jury Active"
-              : `Jury at ${setup.mergeAt}`}
-            {setup.hostName ? ` · Host: ${setup.hostName}` : ""}
-          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-[#a7b5a6]">
+            <span>
+              Day {currentDay} Â· {isMerged ? "Merge Phase" : "Pre-Merge"} Â·{" "}
+              {remaining.length} Players Remaining Â·{" "}
+              {isMerged || remaining.length <= setup.mergeAt
+                ? "Jury Active"
+                : `Jury at ${setup.mergeAt}`}
+              {setup.hostName ? ` Â· Host: ${setup.hostName}` : ""}
+            </span>
+            <div
+              className="relative inline-block"
+              onMouseEnter={() => setShowLocPopover(true)}
+              onMouseLeave={() => setShowLocPopover(false)}
+            >
+              <button
+                type="button"
+                onClick={() => setShowLocPopover((v) => !v)}
+                style={{
+                  borderColor: "var(--sim-accent)",
+                  backgroundColor: "var(--sim-accent-soft)",
+                  color: "var(--sim-accent)",
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition"
+              >
+                <span>{activeLoc.name}</span>
+                <span className="text-[#a7b5a6]">â€¢</span>
+                <span>{activeLoc.stats.difficulty.split(" (")[0]}</span>
+              </button>
+
+              {showLocPopover && (
+                <div className="absolute left-0 top-full mt-2 z-50 w-72 rounded-xl border border-[#4B724D]/55 bg-[#0d170e]/95 backdrop-blur-md p-3.5 shadow-2xl text-xs space-y-2">
+                  <div className="flex items-center justify-between border-b border-[#4B724D]/30 pb-2">
+                    <span className="font-bold text-[#f2efe9]">{activeLoc.name}</span>
+                    <span className="text-[10px] font-semibold text-[#D49B2A]">
+                      {activeLoc.stats.difficulty}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div>
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">Shelter</p>
+                      <p className="font-semibold text-[#f2efe9]">
+                        {activeLoc.stats.shelter.rating} ({activeLoc.stats.shelter.value}/5)
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">Foraging</p>
+                      <p className="font-semibold text-emerald-300">
+                        {activeLoc.stats.foraging.rating} ({activeLoc.stats.foraging.value}/5)
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">Freshwater</p>
+                      <p className="font-semibold text-[#D49B2A]">
+                        {activeLoc.stats.water.rating} ({activeLoc.stats.water.value}/5)
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[9px] uppercase text-[#a7b5a6]">Env. Risk</p>
+                      <p className="font-semibold text-[#C84B22] truncate">
+                        {activeLoc.stats.risk.label}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -2937,7 +3148,7 @@ export default function ActiveSeasonView({
                             "Showmance",
                             "Crush",
                             "Mentor",
-                            "Protégé",
+                            "ProtÃ©gÃ©",
                             "Respect",
                           ].includes(label)
                         );
@@ -3004,7 +3215,7 @@ export default function ActiveSeasonView({
                         "Close Ally": 2.8,
                         Trust: 2.2,
                         Mentor: 2.0,
-                        "Protégé": 2.0,
+                        "ProtÃ©gÃ©": 2.0,
                         Crush: 1.8,
                         Respect: 1.2,
                         "Uneasy Truce": 0.3,
@@ -3202,7 +3413,7 @@ export default function ActiveSeasonView({
                               </span>
                             </button>
                           ) : (
-                            "—"
+                            "â€”"
                           )}
                         </td>
                       </tr>
@@ -3230,7 +3441,7 @@ export default function ActiveSeasonView({
               <button
                 type="button"
                 onClick={() => setSelectedLikelyTarget(null)}
-                className="rounded-lg border border-white/15 px-2 py-0.5 text-xs text-[#b7c4b6] hover:text-white"
+                className="rounded-lg border border-white/15 px-2 py-0.5 text-xs text-[#a7b5a6] hover:text-white"
               >
                 Close
               </button>
@@ -3365,7 +3576,7 @@ export default function ActiveSeasonView({
               if (!selectedLikelyTarget.sharedAlliance) {
                 reasons.push(`Outside ${selectedLikelyTarget.voter.name.split(" ")[0]}'s alliance, making them a safe consensus target.`);
               } else {
-                reasons.push(`Shares an alliance — targeting them would be a strategic blindside.`);
+                reasons.push(`Shares an alliance â€” targeting them would be a strategic blindside.`);
               }
               if (selectedLikelyTarget.relLabel && selectedLikelyTarget.relLabel !== "Neutral") {
                 reasons.push(`Relationship status: ${selectedLikelyTarget.relLabel}.`);
@@ -3409,7 +3620,7 @@ export default function ActiveSeasonView({
                   "Strong jury resume",
               ]
                 .filter(Boolean)
-                .join(" · ") || "Highest strategic threat among available targets."}
+                .join(" Â· ") || "Highest strategic threat among available targets."}
             </div>
           </div>
         </div>
@@ -3533,7 +3744,7 @@ export default function ActiveSeasonView({
                           if (first.id === second.id) continue;
                           pairs.push({
                             value: `${first.id}::${second.id}`,
-                            label: `${first.name} (1st) · ${second.name} (2nd)`,
+                            label: `${first.name} (1st) Â· ${second.name} (2nd)`,
                           });
                         }
                       }
@@ -3585,7 +3796,7 @@ export default function ActiveSeasonView({
               )}
             </div>
             ) : (
-              <p className="text-xs text-[#b7c4b6]">
+              <p className="text-xs text-[#a7b5a6]">
                 Tribal Council in session  adjust stats, alliances, relationships, or advantages before the vote.
               </p>
             )}
@@ -3703,7 +3914,7 @@ export default function ActiveSeasonView({
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                         directorTab === tab.id
                           ? "bg-[#C84B22] text-white"
-                          : "bg-[#142214]/80 text-[#b7c4b6] hover:text-white"
+                          : "bg-[#142214]/80 text-[#a7b5a6] hover:text-white"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -3716,7 +3927,7 @@ export default function ActiveSeasonView({
                     {(
                       [
                         { id: "jury-crown", label: "Jury Crowns Winner" },
-                        { id: "jury-eliminate", label: "Jury Eliminates → Challenge" },
+                        { id: "jury-eliminate", label: "Jury Eliminates â†’ Challenge" },
                       ] as const
                     ).map((fmt) => (
                       <button
@@ -3853,7 +4064,7 @@ export default function ActiveSeasonView({
                                 className="rounded-full border border-[#D49B2A]/60 bg-[#D49B2A]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#f2ca68] truncate max-w-full"
                                 title={adv}
                               >
-                                ✦ {adv}
+                                âœ¦ {adv}
                               </span>
                             ))}
                           </div>
@@ -3991,7 +4202,7 @@ export default function ActiveSeasonView({
                                     prev.filter((a) => a.id !== al.id)
                                   );
                                   setLogs((prev) => [
-                                    `Day ${currentDay}: 💔 Alliance "${al.name}" was disbanded.`,
+                                    `Day ${currentDay}: ðŸ’” Alliance "${al.name}" was disbanded.`,
                                     ...prev,
                                   ]);
                                 }}
@@ -4053,8 +4264,8 @@ export default function ActiveSeasonView({
                                       <p className="truncate">{m.name}</p>
                                       {inAl && (
                                         <p className="text-[8px] opacity-85">
-                                          {isFounder ? "Founder · " : ""}
-                                          {isCore ? "★ Core" : "Associate"}
+                                          {isFounder ? "Founder Â· " : ""}
+                                          {isCore ? "â˜… Core" : "Associate"}
                                         </p>
                                       )}
                                     </div>
@@ -4082,7 +4293,7 @@ export default function ActiveSeasonView({
                                           );
                                           if (!inAl) {
                                             setLogs((prev) => [
-                                              `Day ${currentDay}: 🤝 ${m.name} joined "${al.name}".`,
+                                              `Day ${currentDay}: ðŸ¤ ${m.name} joined "${al.name}".`,
                                               ...prev,
                                             ]);
                                           }
@@ -4151,7 +4362,7 @@ export default function ActiveSeasonView({
                                               )
                                             );
                                             setLogs((prev) => [
-                                              `Day ${currentDay}: 🚪 ${m.name} left "${al.name}".`,
+                                              `Day ${currentDay}: ðŸšª ${m.name} left "${al.name}".`,
                                               ...prev,
                                             ]);
                                           }}
@@ -4223,7 +4434,7 @@ export default function ActiveSeasonView({
                         onChange={(e) => setRelType(e.target.value)}
                         className="torch-input w-52 rounded-lg px-3 py-1.5 text-xs text-[#f2efe9]"
                       >
-                        <optgroup label="Allied &amp; Positive (Strongest → Mildest)">
+                        <optgroup label="Allied &amp; Positive (Strongest â†’ Mildest)">
                           <option value="Ride or Die">Ride or Die</option>
                           <option value="Soulmates">Soulmates</option>
                           <option value="Showmance">Showmance</option>
@@ -4242,7 +4453,7 @@ export default function ActiveSeasonView({
                             Working Together
                           </option>
                           <option value="Mentor">Mentor</option>
-                          <option value="Protégé">Protégé</option>
+                          <option value="ProtÃ©gÃ©">ProtÃ©gÃ©</option>
                           <option value="Crush">Crush</option>
                           <option value="Respect">Respect</option>
                         </optgroup>
@@ -4256,7 +4467,7 @@ export default function ActiveSeasonView({
                           <option value="Suspicious">Suspicious</option>
                           <option value="Tension">Tension</option>
                         </optgroup>
-                        <optgroup label="Hostile &amp; Negative (Mildest → Most Severe)">
+                        <optgroup label="Hostile &amp; Negative (Mildest â†’ Most Severe)">
                           <option value="Annoyed By">Annoyed By</option>
                           <option value="Annoyed">Annoyed</option>
                           <option value="Dislikes">Dislikes</option>
@@ -4440,7 +4651,7 @@ export default function ActiveSeasonView({
                               "showmance",
                               "crush",
                               "mentor",
-                              "protégé",
+                              "protÃ©gÃ©",
                               "respect",
                             ].includes(norm);
                             if (relTypeFilter === "positive" && !isPositive)
@@ -4529,7 +4740,7 @@ export default function ActiveSeasonView({
                           "showmance",
                           "crush",
                           "mentor",
-                          "protégé",
+                          "protÃ©gÃ©",
                           "respect",
                         ].includes(normalizedLabel);
                         const tribeA = tribes.find((t) =>
@@ -4622,7 +4833,7 @@ export default function ActiveSeasonView({
                                         : "text-[#D49B2A]"
                                   }`}
                                 >
-                                  {isOneSided ? "→" : "↔"}
+                                  {isOneSided ? "â†’" : "â†”"}
                                 </span>
                                 <div className="h-8 w-8 rounded-full overflow-hidden bg-[#142214] border border-white/15 flex items-center justify-center text-[10px] font-bold">
                                   {charB?.image_url ? (
@@ -4638,7 +4849,7 @@ export default function ActiveSeasonView({
                                 </div>
                               </div>
                               <span className="text-[#f2efe9] font-medium truncate">
-                                {nameA.split(" ")[0]} {isOneSided ? "→" : "&"}{" "}
+                                {nameA.split(" ")[0]} {isOneSided ? "â†’" : "&"}{" "}
                                 {nameB.split(" ")[0]}
                               </span>
                               <span
@@ -4853,7 +5064,7 @@ export default function ActiveSeasonView({
                               };
                             });
                             setLogs((prev) => [
-                              `Day ${currentDay}: ✨ ${fromName} gave ${heldAdv} to ${toName}.`,
+                              `Day ${currentDay}: âœ¨ ${fromName} gave ${heldAdv} to ${toName}.`,
                               ...prev,
                             ]);
                           }}
@@ -4901,7 +5112,7 @@ export default function ActiveSeasonView({
                                 className="rounded-full border border-[#D49B2A]/60 bg-[#D49B2A]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#f2ca68] truncate max-w-full"
                                 title={adv}
                               >
-                                ✦ {adv}
+                                âœ¦ {adv}
                               </span>
                             ))}
                           </div>
@@ -4993,7 +5204,7 @@ export default function ActiveSeasonView({
                                 )
                               );
                               setLogs((prev) => [
-                                `🔄 Returnee Twist: ${found.char.name} returns to the game and joins ${tObj.name}!`,
+                                `ðŸ”„ Returnee Twist: ${found.char.name} returns to the game and joins ${tObj.name}!`,
                                 ...prev,
                               ]);
                               setReturneeId("");
@@ -5046,7 +5257,7 @@ export default function ActiveSeasonView({
               {directorTab === "swap" && (
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-[#b7c4b6]">
+                    <p className="text-xs text-[#a7b5a6]">
                       {isMerged
                         ? "Tribe Swaps are only available during the Pre-Merge phase."
                         : "Drag and drop any castaway card below onto another tribe, or randomly shuffle everyone."}
@@ -5054,7 +5265,7 @@ export default function ActiveSeasonView({
                     {!isMerged && (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#D49B2A]">
                         Merge at {setup.mergeAt}
-                        <span className="text-[#b7c4b6]">
+                        <span className="text-[#a7b5a6]">
                           ({Math.max(0, remaining.length - setup.mergeAt)}{" "}
                           {remaining.length - setup.mergeAt === 1
                             ? "round"
@@ -5119,7 +5330,7 @@ export default function ActiveSeasonView({
                         }));
                         setTribes(next);
                         setLogs((prev) => [
-                          `🔀 Tribes randomized into ${swapTribeCount} tribes. Click "Confirm New Tribes" to lock them in.`,
+                          `ðŸ”€ Tribes randomized into ${swapTribeCount} tribes. Click "Confirm New Tribes" to lock them in.`,
                           ...prev,
                         ]);
                           },
@@ -5158,7 +5369,7 @@ export default function ActiveSeasonView({
                               },
                             ]);
                             setLogs((prev) => [
-                              `🤝 Merge Phase! All ${remaining.length} remaining castaways have manually merged into one tribe.`,
+                              `ðŸ¤ Merge Phase! All ${remaining.length} remaining castaways have manually merged into one tribe.`,
                               ...prev,
                             ]);
                           },
@@ -5296,15 +5507,15 @@ export default function ActiveSeasonView({
               style={{ color: lastReward.color || "#f2ca68" }}
             >
               {lastReward.rewardName.includes("Immunity")
-                ? `🏆 Day ${lastReward.day} Immunity Winner: ${lastReward.winnerName}`
-                : `🎁 Day ${lastReward.day} Reward Winner: ${lastReward.winnerName}`}
+                ? `ðŸ† Day ${lastReward.day} Immunity Winner: ${lastReward.winnerName}`
+                : `ðŸŽ Day ${lastReward.day} Reward Winner: ${lastReward.winnerName}`}
             </p>
             <p className="text-xs text-[#c4cfc3] mt-0.5">
               Won{" "}
               <strong className="text-[#f2efe9]">
                 {lastReward.rewardName}
               </strong>{" "}
-              — {lastReward.effect}
+              â€” {lastReward.effect}
               {lastReward.rewardName.includes("Immunity") ? "." : " for all members."}
             </p>
           </div>
@@ -5386,12 +5597,12 @@ export default function ActiveSeasonView({
                         t.members.reduce((s, m) => s + m.physical, 0) /
                         t.members.length
                       ).toFixed(1)}{" "}
-                      · S:
+                      Â· S:
                       {(
                         t.members.reduce((s, m) => s + m.social, 0) /
                         t.members.length
                       ).toFixed(1)}{" "}
-                      · ST:
+                      Â· ST:
                       {(
                         t.members.reduce((s, m) => s + m.strategy, 0) /
                         t.members.length
@@ -5523,14 +5734,14 @@ export default function ActiveSeasonView({
                         style={{ backgroundColor: podiumColor ?? "#D49B2A" }}
                       >
                         {podium.rank === 1
-                          ? "1st · Sole Survivor"
+                          ? "1st Â· Sole Survivor"
                           : podium.rank === 2
                             ? Object.values(ftcPlacements).filter(
                                 (p) => p.rank === 2
                               ).length > 1
                               ? "Co-Runner-Up"
-                              : "2nd · Runner-Up"
-                            : "3rd · Finalist"}{" "}
+                              : "2nd Â· Runner-Up"
+                            : "3rd Â· Finalist"}{" "}
                         ({podium.votes})
                       </span>
                     )}
@@ -5555,7 +5766,7 @@ export default function ActiveSeasonView({
                       tribalContext?.immuneId === m.id && (
                         <div className="mt-1 flex justify-center">
                           <span className="inline-flex items-center gap-1 rounded-full border border-[#D49B2A] bg-[#D49B2A]/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#f2ca68]">
-                            🛡️ Immune
+                            ðŸ›¡ï¸ Immune
                           </span>
                         </div>
                       )}
@@ -5645,7 +5856,7 @@ export default function ActiveSeasonView({
                                 }
                               >
                                 <span className="truncate max-w-[90px]">
-                                  {isCore ? `★ ${al.name}` : al.name}
+                                  {isCore ? `â˜… ${al.name}` : al.name}
                                 </span>
                               </span>
                             );
@@ -5860,7 +6071,7 @@ export default function ActiveSeasonView({
                             <span>
                               {c.kind === "conversation"
                                 ? c.listenerName
-                                  ? `Conversation · ${c.speaker.split(" ")[0]} → ${c.listenerName.split(" ")[0]}`
+                                  ? `Conversation Â· ${c.speaker.split(" ")[0]} â†’ ${c.listenerName.split(" ")[0]}`
                                   : "Conversation"
                                 : "Confessional"}
                             </span>
@@ -5907,14 +6118,14 @@ export default function ActiveSeasonView({
         )}
       </div>
 
-      {/* Tribal Council � Reading the Votes (on-page) */}
+      {/* Tribal Council ï¿½ Reading the Votes (on-page) */}
       {phase === "reading" && voteReveal && (
         <div className="torch-glass rounded-2xl border border-[#D49B2A]/40 overflow-hidden shadow-2xl">
           <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161a1d] border-b border-white/10 px-4 py-2.5">
             <div className="flex items-center gap-2">
               <Flame className="h-4 w-4 text-[#D49B2A]" />
               <p className="text-sm font-bold text-[#f2efe9]">
-                Tribal Council � Reading the Votes ({voteReveal.revealedCount}/
+                Tribal Council ï¿½ Reading the Votes ({voteReveal.revealedCount}/
                 {voteReveal.votes.length})
               </p>
             </div>
@@ -6098,7 +6309,7 @@ export default function ActiveSeasonView({
                                   {latestPrefix}:
                                 </span>{" "}
                                 {latestName}
-                                {latestCanceled ? " — Does not count!" : "."}
+                                {latestCanceled ? " â€” Does not count!" : "."}
                               </p>
                             </div>
                             <span className="text-3xl font-serif text-[#D49B2A]/70 leading-none select-none shrink-0">
@@ -6124,7 +6335,7 @@ export default function ActiveSeasonView({
             <div className="flex items-center gap-2">
               <MessageSquare className="h-4 w-4 text-[#D49B2A]" />
               <p className="text-sm font-bold text-[#f2efe9]">
-                {tribalContext?.jointTribeIds ? "🔥 Joint Tribal Council" : "Tribal Council"}
+                {tribalContext?.jointTribeIds ? "ðŸ”¥ Joint Tribal Council" : "Tribal Council"}
               </p>
             </div>
             <span className="text-[11px] font-medium text-[#D49B2A]">
@@ -6274,7 +6485,7 @@ export default function ActiveSeasonView({
                                         }}
                                         className="rounded-md border border-[#D49B2A]/40 bg-[#D49B2A]/10 hover:bg-[#D49B2A]/20 px-2 py-0.5 text-[10px] font-semibold text-[#f2ca68] transition"
                                       >
-                                        🎯 Consensus Target
+                                        ðŸŽ¯ Consensus Target
                                       </button>
                                     )}
                                   </div>
@@ -6661,7 +6872,7 @@ export default function ActiveSeasonView({
                                           }
                                     }
                                   >
-                                    {isSelected ? "Playing ✓" : "Play"}
+                                    {isSelected ? "Playing âœ“" : "Play"}
                                   </button>
                                 </div>
                               </div>
@@ -6687,8 +6898,8 @@ export default function ActiveSeasonView({
               <Trophy className="h-4 w-4 text-[#D49B2A]" />
               <p className="text-sm font-bold text-[#f2efe9]">
                 {finaleFormat === "jury-eliminate"
-                  ? `Final Tribal Council · Jury Elimination → Final Challenge (${remaining.length} Finalists)`
-                  : `Final Tribal Council · Jury Vote (${remaining.length} Finalists)`}
+                  ? `Final Tribal Council Â· Jury Elimination â†’ Final Challenge (${remaining.length} Finalists)`
+                  : `Final Tribal Council Â· Jury Vote (${remaining.length} Finalists)`}
               </p>
             </div>
             <span className="text-[11px] font-medium text-[#D49B2A]">
@@ -6740,7 +6951,7 @@ export default function ActiveSeasonView({
               Voting History ({votingHistory.length} Tribal{votingHistory.length === 1 ? "" : "s"})
             </p>
             <span className="text-[11px] text-[#a7b5a6]">
-              Updates each round · Active castaways on top
+              Updates each round Â· Active castaways on top
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -6779,7 +6990,7 @@ export default function ActiveSeasonView({
                             colSpan={mergeCount}
                             className="py-1 px-2 text-center text-[#8fb891] font-semibold border-r border-white/10"
                           >
-                            Merge · Jury
+                            Merge Â· Jury
                           </th>
                         )}
                         {ftcCount > 0 && (
@@ -6966,7 +7177,7 @@ setup?.tribes.find((t) =>
                         )}
                         {(h as { isRockDraw?: boolean }).isRockDraw && (
                           <div className="text-[9px] font-semibold text-red-300 mt-0.5">
-                            🪨 Rock Draw
+                            ðŸª¨ Rock Draw
                           </div>
                         )}
                       </th>
@@ -7139,7 +7350,7 @@ setup?.tribes.find((t) =>
                                 {juryPick.split(" ")[0]}
                               </span>
                             ) : (
-                              <span className="text-[#7c8e7b]">—</span>
+                              <span className="text-[#7c8e7b]">â€”</span>
                             )}
                           </td>
                         );
@@ -7226,12 +7437,12 @@ setup?.tribes.find((t) =>
                                   /{" "}
                                   {revotedFor
                                     ? revotedFor.split(" ")[0]
-                                    : "—"}
+                                    : "â€”"}
                                 </span>
                               )}
                             </span>
                           ) : (
-                            <span className="text-[#7c8e7b]">—</span>
+                            <span className="text-[#7c8e7b]">â€”</span>
                           )}
                         </td>
                       );
@@ -7260,7 +7471,7 @@ setup?.tribes.find((t) =>
               <button
                 type="button"
                 onClick={() => setSelectedLikelyTarget(null)}
-                className="rounded-lg border border-white/15 px-2 py-0.5 text-xs text-[#b7c4b6] hover:text-white"
+                className="rounded-lg border border-white/15 px-2 py-0.5 text-xs text-[#a7b5a6] hover:text-white"
               >
                 Close
               </button>
@@ -7395,7 +7606,7 @@ setup?.tribes.find((t) =>
               if (!selectedLikelyTarget.sharedAlliance) {
                 reasons.push(`Outside ${selectedLikelyTarget.voter.name.split(" ")[0]}'s alliance, making them a safe consensus target.`);
               } else {
-                reasons.push(`Shares an alliance — targeting them would be a strategic blindside.`);
+                reasons.push(`Shares an alliance â€” targeting them would be a strategic blindside.`);
               }
               if (selectedLikelyTarget.relLabel && selectedLikelyTarget.relLabel !== "Neutral") {
                 reasons.push(`Relationship status: ${selectedLikelyTarget.relLabel}.`);
@@ -7439,7 +7650,7 @@ setup?.tribes.find((t) =>
                   "Strong jury resume",
               ]
                 .filter(Boolean)
-                .join(" · ") || "Highest strategic threat among available targets."}
+                .join(" Â· ") || "Highest strategic threat among available targets."}
             </div>
           </div>
         </div>
@@ -7856,7 +8067,7 @@ setup?.tribes.find((t) =>
                   {consensusModal.allianceName}
                 </p>
                 <h3 className="text-sm font-bold text-red-300">
-                  🎯 Consensus Target: {consensusModal.targetName}
+                  ðŸŽ¯ Consensus Target: {consensusModal.targetName}
                 </h3>
               </div>
               <span className="rounded-full border border-[#D49B2A]/40 bg-[#D49B2A]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#f2ca68]">
@@ -7866,7 +8077,7 @@ setup?.tribes.find((t) =>
             <p className="text-xs text-[#c4cfc3]">
               <strong>Why:</strong> {consensusModal.targetName} is outside the
               alliance and carries the highest combined challenge &amp; strategic
-              threat (P:{consensusModal.targetPhysical} · ST:
+              threat (P:{consensusModal.targetPhysical} Â· ST:
               {consensusModal.targetStrategy}).
             </p>
             <p className="text-xs text-[#c4cfc3]">
@@ -7907,6 +8118,43 @@ setup?.tribes.find((t) =>
         </div>
       )}
       <Toast message={toastMsg} />
+      {showBackConfirm && (
+        <div
+          onClick={() => setShowBackConfirm(false)}
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="torch-glass w-full max-w-sm rounded-2xl border border-[#4B724D]/45 p-5 space-y-4"
+          >
+            <h3 className="text-base font-bold text-[#f2efe9]">
+              Return to Simulations?
+            </h3>
+            <p className="text-xs text-[#a7b5a6] leading-relaxed">
+              Make sure you&apos;ve saved your season if you want to resume it later.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#4B724D]/30">
+              <button
+                type="button"
+                onClick={() => setShowBackConfirm(false)}
+                className="rounded-xl border border-[#4B724D]/45 bg-[#142214]/70 px-4 py-2 text-xs font-semibold text-[#a7b5a6] hover:text-[#f2efe9] transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowBackConfirm(false);
+                  onBack?.();
+                }}
+                className="rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-4 py-2 text-xs font-bold text-white transition"
+              >
+                Confirm &amp; Leave
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

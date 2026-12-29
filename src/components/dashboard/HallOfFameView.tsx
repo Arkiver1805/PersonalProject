@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Crown, Star, Trophy } from "lucide-react";
@@ -56,7 +56,7 @@ export default function HallOfFameView() {
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#f2efe9]">
           Hall of Fame
         </h1>
-        <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+        <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
           Celebrating Sole Survivors, fan favorites, and legends across your save history.
         </p>
       </div>
@@ -84,7 +84,7 @@ export default function HallOfFameView() {
                   <div>
                     <p className="font-bold text-[#f2efe9]">{s.winner?.name}</p>
                     <p className="text-[11px] text-[#a7b5a6]">
-                      {s.seasonName || `Season ${idx + 1}`} · {s.winner?.tags || "Sole Survivor"}
+                      {s.seasonName || `Season ${idx + 1}`} Â· {s.winner?.tags || "Sole Survivor"}
                     </p>
                   </div>
                   <span className="font-mono text-[11px] text-[#D49B2A]">
@@ -132,7 +132,7 @@ export default function HallOfFameView() {
                     </div>
                   </div>
                   <span className="font-mono text-[11px] text-[#D49B2A] shrink-0 ml-2">
-                    PHY {c.physical} · SOC {c.social} · STR {c.strategy}
+                    PHY {c.physical} Â· SOC {c.social} Â· STR {c.strategy}
                   </span>
                 </div>
               ))}

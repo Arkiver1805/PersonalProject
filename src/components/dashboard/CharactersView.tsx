@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import { ConfirmModal } from "../ui/ConfirmModal";
@@ -90,7 +90,7 @@ const ARCHETYPE_DESCRIPTIONS: Record<string, string> = {
   "Chaos Agent":
     "Unpredictable wildcard who flips votes and keeps every Tribal Council volatile.",
   Survivalist:
-    "Thrives in camp life—fire-making, shelter, and endurance—making them valuable pre-merge.",
+    "Thrives in camp lifeâ€”fire-making, shelter, and enduranceâ€”making them valuable pre-merge.",
 };
 
 export default function CharactersView({
@@ -540,7 +540,7 @@ export default function CharactersView({
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9]">
             Characters
           </h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+          <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
             Create custom castaways, tune ratings, and manage saved casts
           </p>
         </div>
@@ -670,8 +670,8 @@ export default function CharactersView({
             className="torch-input rounded-xl px-2.5 py-2 text-xs text-[#f2efe9]"
           >
             <option value="custom">Sort: Custom Order</option>
-            <option value="az">Sort: Name (A–Z)</option>
-            <option value="za">Sort: Name (Z–A)</option>
+            <option value="az">Sort: Name (Aâ€“Z)</option>
+            <option value="za">Sort: Name (Zâ€“A)</option>
             <option value="age-asc">Sort: Age (Youngest)</option>
             <option value="age-desc">Sort: Age (Oldest)</option>
             <option value="phy">Sort: Highest Physical</option>
@@ -731,7 +731,7 @@ export default function CharactersView({
                       type="button"
                       onClick={(e) => toggleFavorite(c.id, e)}
                       aria-label={isFav ? "Remove from favorites" : "Add to favorites"}
-                      className="absolute top-2 right-2 rounded-lg bg-[#0a120a]/80 backdrop-blur-sm p-1.5 border border-[#D49B2A]/30 hover:border-[#D49B2A] transition"
+                      className="absolute top-2 right-2 rounded-lg bg-[#0d170e]/80 backdrop-blur-sm p-1.5 border border-[#D49B2A]/30 hover:border-[#D49B2A] transition"
                     >
                       <Star
                         className={`h-3.5 w-3.5 ${
@@ -742,7 +742,7 @@ export default function CharactersView({
                       />
                     </button>
                     {c.tags && (
-                      <span className="absolute bottom-2 left-2 rounded-lg bg-[#0a120a]/85 backdrop-blur-sm border border-[#D49B2A]/40 px-2 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
+                      <span className="absolute bottom-2 left-2 rounded-lg bg-[#0d170e]/85 backdrop-blur-sm border border-[#D49B2A]/40 px-2 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
                         {c.tags.split(",")[0].trim()}
                       </span>
                     )}
@@ -768,7 +768,7 @@ export default function CharactersView({
                           {c.physical}
                         </span>
                       </div>
-                      <div className="mt-1 h-1 rounded-full bg-[#0a120a] overflow-hidden">
+                      <div className="mt-1 h-1 rounded-full bg-[#0d170e] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#D49B2A]"
                           style={{ width: `${c.physical * 10}%` }}
@@ -782,7 +782,7 @@ export default function CharactersView({
                           {c.social}
                         </span>
                       </div>
-                      <div className="mt-1 h-1 rounded-full bg-[#0a120a] overflow-hidden">
+                      <div className="mt-1 h-1 rounded-full bg-[#0d170e] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#4B724D]"
                           style={{ width: `${c.social * 10}%` }}
@@ -796,7 +796,7 @@ export default function CharactersView({
                           {c.strategy}
                         </span>
                       </div>
-                      <div className="mt-1 h-1 rounded-full bg-[#0a120a] overflow-hidden">
+                      <div className="mt-1 h-1 rounded-full bg-[#0d170e] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#C84B22]"
                           style={{ width: `${c.strategy * 10}%` }}
@@ -906,7 +906,7 @@ export default function CharactersView({
                       <span className="text-[#a7b5a6]">{s.label}</span>
                       <span className="text-[#f2efe9] font-bold">{s.val}/10</span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-[#0a120a] overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-[#0d170e] overflow-hidden">
                       <div
                         className={`h-full rounded-full ${s.color}`}
                         style={{ width: `${s.val * 10}%` }}
@@ -929,7 +929,7 @@ export default function CharactersView({
                     selected.sexuality || null,
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(" Â· ")}
                 </p>
               )}
 
@@ -938,7 +938,7 @@ export default function CharactersView({
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#a7b5a6]">
                     Personality
                   </p>
-                  <p className="text-xs text-[#b7c4b6] italic leading-relaxed">
+                  <p className="text-xs text-[#a7b5a6] italic leading-relaxed">
                     &ldquo;{selected.personality}&rdquo;
                   </p>
                 </div>

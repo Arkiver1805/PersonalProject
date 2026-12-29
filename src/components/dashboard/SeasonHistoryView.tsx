@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useState, useEffect } from "react";
 import {
@@ -136,7 +136,7 @@ export default function SeasonHistoryView({
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9]">
           Season History
         </h1>
-        <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+        <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
           Browse through past simulated seasons, boot orders, statistics, and
           crowned Sole Survivors.
         </p>
@@ -226,8 +226,8 @@ export default function SeasonHistoryView({
                     </p>
                     <p className="text-[11px] text-[#a7b5a6]">
                       {s.winnerName
-                        ? `🏆 ${s.winnerName}`
-                        : `Day ${s.day} · In Progress`}
+                        ? `ðŸ† ${s.winnerName}`
+                        : `Day ${s.day} Â· In Progress`}
                     </p>
                   </div>
                   <button
@@ -304,7 +304,7 @@ export default function SeasonHistoryView({
                       }}
                       className="rounded-xl bg-[#C84B22] hover:bg-[#d9562b] px-3.5 py-2 text-xs font-bold text-white transition"
                     >
-                      {selected.winnerName ? "View Season →" : "Resume Season →"}
+                      {selected.winnerName ? "View Season â†’" : "Resume Season â†’"}
                     </button>
                   )}
                 {selected.winnerName && (
@@ -346,7 +346,7 @@ export default function SeasonHistoryView({
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold border transition ${
                         isActive
                           ? "border-[#D49B2A] bg-[#D49B2A]/15 text-[#D49B2A]"
-                          : "border-[#4B724D]/30 bg-[#142214]/60 text-[#b7c4b6] hover:text-[#f2efe9] hover:border-[#4B724D]/60"
+                          : "border-[#4B724D]/30 bg-[#142214]/60 text-[#a7b5a6] hover:text-[#f2efe9] hover:border-[#4B724D]/60"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -666,7 +666,7 @@ export default function SeasonHistoryView({
                                   }
                                   className="text-[#f2efe9] font-semibold"
                                 >
-                                  {h.eliminatedName || "—"}
+                                  {h.eliminatedName || "â€”"}
                                 </div>
                                 {h.voteSummary && (
                                   <div className="text-[9px] text-[#a7b5a6] font-normal">
@@ -731,7 +731,7 @@ export default function SeasonHistoryView({
                                         key={i}
                                         className="py-1.5 px-2.5 text-center text-[#c4cfc3] whitespace-nowrap"
                                       >
-                                        {target || "—"}
+                                        {target || "â€”"}
                                       </td>
                                     );
                                   }

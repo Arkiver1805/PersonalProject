@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import { Search, Check } from "lucide-react";
@@ -62,7 +62,7 @@ export default function LibraryView() {
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9]">
           Community Library
         </h1>
-        <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+        <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
           Discover, share, and import custom castaways published by the Simvivor
           community.
         </p>
@@ -117,7 +117,7 @@ export default function LibraryView() {
                     c.name[0]?.toUpperCase()
                   )}
                   {c.tags && (
-                    <span className="absolute bottom-2 left-2 rounded-lg bg-[#0a120a]/85 border border-[#D49B2A]/40 px-2 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
+                    <span className="absolute bottom-2 left-2 rounded-lg bg-[#0d170e]/85 border border-[#D49B2A]/40 px-2 py-0.5 text-[10px] font-semibold text-[#D49B2A]">
                       {c.tags}
                     </span>
                   )}
@@ -128,7 +128,7 @@ export default function LibraryView() {
                     {c.name}
                   </p>
                   <p className="text-[11px] text-[#a7b5a6] truncate">
-                    by @{c.creator} · {c.copies} copies
+                    by @{c.creator} Â· {c.copies} copies
                   </p>
                 </div>
 

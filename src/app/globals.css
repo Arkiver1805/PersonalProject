@@ -53,6 +53,26 @@ body {
   box-shadow: 0 0 0 3px rgba(212, 155, 42, 0.18);
 }
 
+.sim-themed .torch-glass {
+  background: var(--sim-surface-nested) !important;
+  border-color: var(--sim-border) !important;
+}
+
+.sim-themed .torch-input {
+  background: rgba(0, 0, 0, 0.28) !important;
+  border-color: var(--sim-border) !important;
+}
+
+.sim-themed [class*="bg-[#142214]"],
+.sim-themed [class*="bg-[#0d170e]"],
+.sim-themed [class*="bg-[#0a120a]"] {
+  background-color: var(--sim-surface-nested) !important;
+}
+
+.sim-themed [class*="border-[#4B724D]"] {
+  border-color: var(--sim-border) !important;
+}
+
 html[data-theme="light"] body {
   filter: brightness(1.12) saturate(1.08);
   background-color: #162617;

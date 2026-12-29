@@ -5,6 +5,7 @@ import { ConfirmModal } from "./ui/ConfirmModal";
 import SimulationsView, { type SimulationSetup } from "./dashboard/SimulationsView";
 import SeasonHistoryView from "./dashboard/SeasonHistoryView";
 import ChallengesView, { CHALLENGE_PROMPTS } from "./dashboard/ChallengesView";
+import { LOCATIONS } from "./dashboard/locations";
 import StatsAnalyticsView from "./dashboard/StatsAnalyticsView";
 import TribalLogView from "./dashboard/TribalLogView";
 import CharactersView, { type CharacterRecord } from "./dashboard/CharactersView";
@@ -191,7 +192,7 @@ export default function DashboardOverview({
           setRosterChars(data.characters);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [activeNav]);
 
   useEffect(() => {
@@ -328,21 +329,36 @@ export default function DashboardOverview({
   }, [activeNav]);
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-clip bg-[#0a120a] text-[#f2efe9] flex flex-col">
+    <div className="relative min-h-screen w-full overflow-x-clip bg-[#0d170e] text-[#f2efe9] flex flex-col">
       {/* Night-torch tropical beach background */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 overflow-hidden"
       >
         <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: "url('/images/night-beach-bg.jpg')" }}
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-500"
+          style={{
+            filter:
+              activeNav === "active-season" && activeSeasonSetup?.locationTheme
+                ? "brightness(0.75) contrast(1.05) saturate(0.85)"
+                : undefined,
+            backgroundImage: `url('${activeNav === "active-season" && activeSeasonSetup?.locationTheme
+                ? (
+                  LOCATIONS.find(
+                    (l) =>
+                      l.id === activeSeasonSetup.locationTheme ||
+                      l.id.includes(activeSeasonSetup.locationTheme || "")
+                  )?.image || "/images/night-beach-bg.jpg"
+                )
+                : "/images/night-beach-bg.jpg"
+              }')`,
+          }}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#070d0c]/70 via-[#0d1812]/55 to-[#0a120a]/85" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#070d0c]/70 via-[#0d1812]/55 to-[#0d170e]/85" />
       </div>
 
       {/* Top Navigation Bar */}
-      <header className="relative z-20 w-full border-b border-[#4B724D]/25 bg-[#0a120a]/80 backdrop-blur-md">
+      <header className="relative z-20 w-full border-b border-[#4B724D]/25 bg-[#0d170e]/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-2.5">
           <div className="flex items-center gap-3 shrink-0">
             <img
@@ -352,7 +368,7 @@ export default function DashboardOverview({
             />
             <img
               src="/images/simvivor-wordmark.png"
-              alt="Simvivor — Survivor Simulator"
+              alt="Simvivor â€” Survivor Simulator"
               className="h-12 w-auto object-contain"
             />
           </div>
@@ -405,7 +421,7 @@ export default function DashboardOverview({
                         </span>
                         <span className="text-[10px] text-[#D49B2A] shrink-0">
                           {sim.winner?.name
-                            ? `🏆 ${sim.winner.name}`
+                            ? `ðŸ† ${sim.winner.name}`
                             : `Day ${sim.currentDay || (sim.round || 1) * 3}`}
                         </span>
                       </button>
@@ -548,7 +564,7 @@ export default function DashboardOverview({
                       onClick={() => setActiveNav("overview")}
                       className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#a7b5a6] hover:bg-[#223A21]/50 hover:text-[#f2efe9] transition"
                     >
-                      ← Back to Simvivor App
+                      â† Back to Simvivor App
                     </button>
                   </div>
                 </div>
@@ -720,7 +736,7 @@ export default function DashboardOverview({
                     <Bell className="h-6 w-6 text-[#D49B2A]" />
                     Notifications
                   </h1>
-                  <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+                  <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
                     Moderation updates on your castaways and system
                     announcements.
                   </p>
@@ -890,8 +906,8 @@ export default function DashboardOverview({
                   <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f2efe9]">
                     Overview
                   </h1>
-                  <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
-                    Welcome back, {displayName} · Track active simulations, quick
+                  <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
+                    Welcome back, {displayName} Â· Track active simulations, quick
                     actions, and roster insights.
                   </p>
                 </div>
@@ -969,7 +985,7 @@ export default function DashboardOverview({
                           b.strategy -
                           (a.physical + a.social + a.strategy)
                       )[0];
-                      return `${count} castaways ready · Avg stats: ${avgPhy} PHY / ${avgSoc} SOC / ${avgStr} STR · Top overall threat: ${topThreat.name} (${topThreat.physical + topThreat.social + topThreat.strategy}/30).`;
+                      return `${count} castaways ready Â· Avg stats: ${avgPhy} PHY / ${avgSoc} SOC / ${avgStr} STR Â· Top overall threat: ${topThreat.name} (${topThreat.physical + topThreat.social + topThreat.strategy}/30).`;
                     })()
                   )}
                 </p>
@@ -1020,10 +1036,10 @@ export default function DashboardOverview({
                                     sim.setup.seasonName ||
                                     "Untitled Season"}
                                 </p>
-                                <p className="text-xs text-[#b7c4b6]">
+                                <p className="text-xs text-[#a7b5a6]">
                                   {sim.winner?.name
-                                    ? `🏆 Sole Survivor: ${sim.winner.name}`
-                                    : `Day ${simDay} · ${remCount} castaways remaining`}
+                                    ? `ðŸ† Sole Survivor: ${sim.winner.name}`
+                                    : `Day ${simDay} Â· ${remCount} castaways remaining`}
                                 </p>
                               </div>
                               <div className="flex items-center gap-2">
@@ -1184,12 +1200,12 @@ export default function DashboardOverview({
                                         </span>
                                       </div>
                                       <span className="text-[10px] text-[#a7b5a6] shrink-0">
-                                        {c.seasonName} · Day {c.day}
+                                        {c.seasonName} Â· Day {c.day}
                                       </span>
                                     </div>
                                     <p className="text-[10px] text-[#a7b5a6]">
-                                      {c.immunityWins} Immunity · {c.idolsPlayed}{" "}
-                                      Idols · {c.allianceCount} Alliances ·{" "}
+                                      {c.immunityWins} Immunity Â· {c.idolsPlayed}{" "}
+                                      Idols Â· {c.allianceCount} Alliances Â·{" "}
                                       {c.relCount} Relationships
                                     </p>
                                   </div>
@@ -1227,7 +1243,7 @@ export default function DashboardOverview({
                           <p className="text-sm font-semibold text-[#D49B2A]">
                             {weeklyPrompt.title}
                           </p>
-                          <p className="mt-1 text-xs text-[#b7c4b6] leading-relaxed">
+                          <p className="mt-1 text-xs text-[#a7b5a6] leading-relaxed">
                             {weeklyPrompt.description}
                           </p>
                         </div>
@@ -1274,7 +1290,7 @@ export default function DashboardOverview({
               <h3 className="text-lg font-bold text-[#f2efe9]">
                 Login Required
               </h3>
-              <p className="mt-1 text-xs text-[#b7c4b6] leading-relaxed">
+              <p className="mt-1 text-xs text-[#a7b5a6] leading-relaxed">
                 You are currently browsing as a Guest. Sign in or create a local
                 account to create and save custom castaways.
               </p>

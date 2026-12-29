@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import { ConfirmModal, Toast } from "../ui/ConfirmModal";
@@ -405,7 +405,7 @@ export default function AdminView({
             <Shield className="h-6 w-6 text-[#D49B2A]" />
             Admin Panel
           </h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+          <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
             Manage user accounts, moderate public castaways, configure engine
             rules, and inspect database logs.
           </p>
@@ -496,7 +496,7 @@ export default function AdminView({
                 {(stats.dbSizeBytes / 1024).toFixed(1)} KB
               </p>
               <p className="text-[10px] text-[#8fb891] mt-0.5">
-                Database healthy · WAL mode
+                Database healthy Â· WAL mode
               </p>
             </div>
           </div>
@@ -514,14 +514,14 @@ export default function AdminView({
                     onClick={() => onNavigateTab?.("reports")}
                     className="text-[11px] text-[#D49B2A] hover:underline"
                   >
-                    View All →
+                    View All â†’
                   </button>
                 </div>
                 {reports.filter((r) => r.status === "open").length === 0 &&
                 libraryItems.filter((i) => i.library_status !== "approved")
                   .length === 0 ? (
                   <p className="text-xs text-[#a7b5a6] py-4 text-center">
-                    Inbox is clear — no pending moderation items or open reports.
+                    Inbox is clear â€” no pending moderation items or open reports.
                   </p>
                 ) : (
                   <div className="space-y-2 text-xs">
@@ -535,7 +535,7 @@ export default function AdminView({
                         >
                           <div>
                             <p className="font-semibold text-[#f2efe9]">
-                              {r.target_name} ·{" "}
+                              {r.target_name} Â·{" "}
                               <span className="text-[#D49B2A] font-normal">
                                 Flagged by {r.reporter_username}
                               </span>
@@ -614,24 +614,24 @@ export default function AdminView({
                     <p className="flex justify-between">
                       <span>Pre-Merge:</span>
                       <span className="font-mono">
-                        PHY {engineRules.preMerge.physical}% · SOC{" "}
-                        {engineRules.preMerge.social}% · STR{" "}
+                        PHY {engineRules.preMerge.physical}% Â· SOC{" "}
+                        {engineRules.preMerge.social}% Â· STR{" "}
                         {engineRules.preMerge.strategic}%
                       </span>
                     </p>
                     <p className="flex justify-between">
                       <span>Merge:</span>
                       <span className="font-mono">
-                        PHY {engineRules.merge.physical}% · SOC{" "}
-                        {engineRules.merge.social}% · STR{" "}
+                        PHY {engineRules.merge.physical}% Â· SOC{" "}
+                        {engineRules.merge.social}% Â· STR{" "}
                         {engineRules.merge.strategic}%
                       </span>
                     </p>
                     <p className="flex justify-between">
                       <span>FTC Jury:</span>
                       <span className="font-mono">
-                        PHY {engineRules.ftc.physical}% · SOC{" "}
-                        {engineRules.ftc.social}% · STR{" "}
+                        PHY {engineRules.ftc.physical}% Â· SOC{" "}
+                        {engineRules.ftc.social}% Â· STR{" "}
                         {engineRules.ftc.strategic}%
                       </span>
                     </p>
@@ -726,7 +726,7 @@ export default function AdminView({
                   onClick={() => onNavigateTab?.("database")}
                   className="text-[11px] text-[#D49B2A] hover:underline"
                 >
-                  View All Audit Logs →
+                  View All Audit Logs â†’
                 </button>
               </div>
             </div>
@@ -1395,7 +1395,7 @@ export default function AdminView({
                       </p>
                       <p className="text-[#c4cfc3]">{r.reason}</p>
                       <p className="text-[10px] text-[#a7b5a6]">
-                        Reported by {r.reporter_username} ·{" "}
+                        Reported by {r.reporter_username} Â·{" "}
                         {r.created_at.slice(0, 16)}
                       </p>
                     </div>
@@ -1507,7 +1507,7 @@ export default function AdminView({
                     <div>
                       <p className="text-[#f2efe9]">{a.message}</p>
                       <p className="text-[10px] text-[#a7b5a6] mt-0.5">
-                        Audience: {a.audience} · By {a.admin_username || "admin"}
+                        Audience: {a.audience} Â· By {a.admin_username || "admin"}
                       </p>
                     </div>
                     <span className="text-[10px] text-[#a7b5a6] shrink-0">
@@ -1532,7 +1532,7 @@ export default function AdminView({
                   SQLite Database Health
                 </p>
                 <p className="text-xs text-[#a7b5a6]">
-                  Size: {(stats.dbSizeBytes / 1024).toFixed(1)} KB · WAL Mode
+                  Size: {(stats.dbSizeBytes / 1024).toFixed(1)} KB Â· WAL Mode
                   Active
                 </p>
               </div>
@@ -1574,7 +1574,7 @@ export default function AdminView({
                       <span className="text-[#c4cfc3]">{log.target}</span>
                     </div>
                     <span className="text-[10px] text-[#a7b5a6]">
-                      {log.admin_username || "admin"} ·{" "}
+                      {log.admin_username || "admin"} Â·{" "}
                       {log.created_at.slice(0, 16)}
                     </span>
                   </div>
@@ -1752,7 +1752,7 @@ export default function AdminView({
                     {previewItem.name}
                   </h3>
                   <p className="text-[11px] text-[#a7b5a6]">
-                    By {previewItem.creator_username || "Unknown"} ·{" "}
+                    By {previewItem.creator_username || "Unknown"} Â·{" "}
                     {previewItem.gender || "Unspecified"}
                     {previewItem.age ? `, ${previewItem.age}` : ""}
                   </p>
@@ -1769,7 +1769,7 @@ export default function AdminView({
 
             <div className="rounded-xl border border-white/10 bg-[#142214]/60 p-3 space-y-2 text-xs">
               <p className="font-mono text-[#D49B2A]">
-                PHY {previewItem.physical} · SOC {previewItem.social} · STR{" "}
+                PHY {previewItem.physical} Â· SOC {previewItem.social} Â· STR{" "}
                 {previewItem.strategy}
               </p>
               {previewItem.tags && (

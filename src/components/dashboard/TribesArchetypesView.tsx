@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import { Flag, Plus, Trash2, Sparkles, Users } from "lucide-react";
@@ -103,7 +103,7 @@ export default function TribesArchetypesView() {
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#f2efe9]">
           Tribes &amp; Archetypes
         </h1>
-        <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+        <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
           Build reusable tribe presets and review character archetypes that drive AI decisions.
         </p>
       </div>
@@ -212,8 +212,8 @@ export default function TribesArchetypesView() {
                     onChange={(e) => setSortOrder(e.target.value as "az" | "za")}
                     className="torch-input rounded-lg px-2.5 py-1.5 text-xs text-[#f2efe9] w-full"
                   >
-                    <option value="az">Sort: Name (A–Z)</option>
-                    <option value="za">Sort: Name (Z–A)</option>
+                    <option value="az">Sort: Name (Aâ€“Z)</option>
+                    <option value="za">Sort: Name (Zâ€“A)</option>
                   </select>
                 </div>
               </div>
@@ -296,7 +296,7 @@ export default function TribesArchetypesView() {
                     {a.tag}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#b7c4b6]">{a.bias}</p>
+                <p className="text-[11px] text-[#a7b5a6]">{a.bias}</p>
               </div>
             ))}
           </div>

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { ScrollText, Search, Flame, ShieldAlert } from "lucide-react";
@@ -86,7 +86,7 @@ export default function TribalLogView() {
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#f2efe9]">
           Tribal Council Log
         </h1>
-        <p className="mt-0.5 text-xs sm:text-sm text-[#b7c4b6]">
+        <p className="mt-0.5 text-xs sm:text-sm text-[#a7b5a6]">
           Searchable voting history, eliminations, and idol plays across your simulated seasons.
         </p>
       </div>
@@ -156,10 +156,10 @@ export default function TribalLogView() {
                   <p className="text-xs font-bold text-[#f2efe9] truncate">
                     {entry.bootedName}{" "}
                     <span className="font-normal text-[#a7b5a6]">
-                      · {entry.seasonName}
+                      Â· {entry.seasonName}
                     </span>
                   </p>
-                  <p className="text-[11px] text-[#b7c4b6] truncate">
+                  <p className="text-[11px] text-[#a7b5a6] truncate">
                     {entry.summary}
                   </p>
                 </div>

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useRef, useState } from "react";
 import { X, Check } from "lucide-react";
@@ -104,7 +104,7 @@ export default function ImageCropModal({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className="relative mx-auto overflow-hidden rounded-xl border-2 border-[#D49B2A] bg-[#0a120a] cursor-grab active:cursor-grabbing touch-none select-none"
+          className="relative mx-auto overflow-hidden rounded-xl border-2 border-[#D49B2A] bg-[#0d170e] cursor-grab active:cursor-grabbing touch-none select-none"
           style={{ width: CROP_SIZE, height: CROP_SIZE }}
         >
           <img
